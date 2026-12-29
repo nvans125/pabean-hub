@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, deploy-pabean-eksim]
+    branches: [main, deploy-pabean-eksim, deploy-pabean-hub]
   pull_request:
-    branches: [main, deploy-pabean-eksim]
+    branches: [main, deploy-pabean-eksim, deploy-pabean-hub]
 
 jobs:
   verify:
