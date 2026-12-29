@@ -13,6 +13,11 @@ import type {
 } from '../types/exim';
 import { LANE_LABEL, SHIPMENT_STATUS_LABEL, SHIPMENT_STATUS_ORDER } from '../types/exim';
 import { CHECKLIST_TEMPLATES, instantiateChecklist } from '../data/seedData';
+import {
+  canCloseShipment,
+  hasCheckedInvoiceInterchange,
+  upsertInvoiceInterchangeItem,
+} from '../lib/companyRules';
 import { generateId, getTodayIso } from '../lib/format';
 
 interface ShipmentFormModalProps {
@@ -75,6 +80,12 @@ export function ShipmentFormModal({
   const [pic, setPic] = useState(initial?.pic ?? defaultPic);
   const [notes, setNotes] = useState(initial?.notes ?? '');
   const [templateId, setTemplateId] = useState('tpl-bc20-umum');
+  const [hasInvoiceInterchange, setHasInvoiceInterchange] = useState(() =>
+    hasCheckedInvoiceInterchange(initial?.checklist ?? [])
+  );
+
+  const isBc23 = docType === 'BC 2.3';
+  const isBc25 = docType === 'BC 2.5';
 
   const handleDirectionChange = (next: ShipmentDirection) => {
     setDirection(next);
@@ -90,6 +101,20 @@ export function ShipmentFormModal({
     if (!importerName.trim() || !commodity.trim()) {
       setSaveError('Importir/Eksportir dan Uraian Komoditas wajib diisi.');
       return;
+    }
+    const baseChecklist = initial?.checklist ?? instantiateChecklist(templateId, 0);
+    const nextChecklist = isBc23
+      ? upsertInvoiceInterchangeItem(baseChecklist, hasInvoiceInterchange)
+      : baseChecklist;
+    if (status === 'DONE') {
+      const closeCheck = canCloseShipment({ docType, checklist: nextChecklist });
+      if (!closeCheck.allowed) {
+        setSaveError(
+          closeCheck.reason ||
+            'INVOICE INTERCHANGE belum ada / belum dicentang. Tidak bisa Closing.'
+        );
+        return;
+      }
     }
     setSaveError(null);
     setIsSubmitting(true);
@@ -124,17 +149,17 @@ export function ShipmentFormModal({
       currency,
       cifValue: Math.max(0, Number(cifValue) || 0),
       estimatedDutyIdr: Math.max(0, Number(estimatedDutyIdr) || 0),
-      billingCode: billingCode.trim(),
-      billingPaid,
+      billingCode: isBc23 ? '' : billingCode.trim(),
+      billingPaid: isBc23 ? false : billingPaid,
       eta,
       dischargeDate,
       freeTimeDays: Math.min(3650, Math.max(0, Math.round(Number(freeTimeDays) || 0))),
       sppbNpeDate,
       lane,
       status,
-      pic: pic.trim(),
+      pic: isBc23 ? initial?.pic ?? '' : pic.trim(),
       notes: notes.trim(),
-      checklist: initial?.checklist ?? instantiateChecklist(templateId, 0),
+      checklist: nextChecklist,
       createdAt: initial?.createdAt ?? today,
       updatedAt: today,
     };
@@ -155,7 +180,7 @@ export function ShipmentFormModal({
       <form className="modal" onSubmit={handleSubmit} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2 className="surface-title" style={{ fontSize: '1.05rem' }}>
-            {initial ? `Edit Shipment (${initial.docType})` : 'Tambah Shipment PIB / PEB Baru'}
+            {initial ? `Edit Shipment (${docType})` : 'Tambah Shipment PIB / PEB Baru'}
           </h2>
           <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Tutup">
             <X size={18} />
@@ -326,7 +351,7 @@ export function ShipmentFormModal({
             </div>
           </div>
 
-          <div className="form-grid-4">
+          <div className={isBc23 ? 'form-grid-3' : 'form-grid-4'}>
             <div className="field">
               <label className="field-label" htmlFor="shp-container">No. Kontainer</label>
               <input
@@ -369,15 +394,17 @@ export function ShipmentFormModal({
                 ))}
               </select>
             </div>
-            <div className="field">
-              <label className="field-label" htmlFor="shp-pic">PIC Operasional</label>
-              <input
-                id="shp-pic"
-                className="input"
-                value={pic}
-                onChange={(e) => setPic(e.target.value)}
-              />
-            </div>
+            {!isBc23 && (
+              <div className="field">
+                <label className="field-label" htmlFor="shp-pic">PIC Operasional</label>
+                <input
+                  id="shp-pic"
+                  className="input"
+                  value={pic}
+                  onChange={(e) => setPic(e.target.value)}
+                />
+              </div>
+            )}
           </div>
 
           <div className="form-grid-4">
@@ -445,7 +472,13 @@ export function ShipmentFormModal({
               />
             </div>
             <div className="field">
-              <label className="field-label" htmlFor="shp-duty">Est. Pungutan (IDR)</label>
+              <label className="field-label" htmlFor="shp-duty">
+                {isBc23
+                  ? 'Est. Pungutan BC 2.3 (IDR)'
+                  : isBc25
+                    ? 'Pungutan Aktual BC 2.5 (IDR)'
+                    : 'Est. Pungutan (IDR)'}
+              </label>
               <input
                 id="shp-duty"
                 type="number"
@@ -454,6 +487,16 @@ export function ShipmentFormModal({
                 value={estimatedDutyIdr}
                 onChange={(e) => setEstimatedDutyIdr(e.target.value)}
               />
+              {isBc23 && (
+                <span className="text-xs text-muted" style={{ marginTop: 2 }}>
+                  Bisa berbeda dengan BC 2.5 karena perbedaan kurs pajak saat BC 2.5.
+                </span>
+              )}
+              {isBc25 && (
+                <span className="text-xs text-muted" style={{ marginTop: 2 }}>
+                  Gunakan nilai sesuai kurs pajak aktif saat BC 2.5 diajukan.
+                </span>
+              )}
             </div>
           </div>
 
@@ -495,7 +538,7 @@ export function ShipmentFormModal({
             </div>
           </div>
 
-          <div className="form-grid-3">
+          <div className={isBc23 ? 'form-grid-2' : 'form-grid-3'}>
             <div className="field">
               <label className="field-label" htmlFor="shp-nopen">No. Daftar (Nopen)</label>
               <input id="shp-nopen" className="input mono" value={nopen} onChange={(e) => setNopen(e.target.value)} />
@@ -510,29 +553,56 @@ export function ShipmentFormModal({
                 onChange={(e) => setNopenDate(e.target.value)}
               />
             </div>
-            <div className="field">
-              <label className="field-label" htmlFor="shp-billing">Kode Billing DJBC</label>
-              <input
-                id="shp-billing"
-                className="input mono"
-                placeholder="82026..."
-                value={billingCode}
-                onChange={(e) => setBillingCode(e.target.value)}
-              />
-            </div>
+            {!isBc23 && (
+              <div className="field">
+                <label className="field-label" htmlFor="shp-billing">Kode Billing DJBC</label>
+                <input
+                  id="shp-billing"
+                  className="input mono"
+                  placeholder="82026..."
+                  value={billingCode}
+                  onChange={(e) => setBillingCode(e.target.value)}
+                />
+              </div>
+            )}
           </div>
 
+          {isBc23 && (
+            <div className={`notice ${hasInvoiceInterchange ? 'notice-teal' : 'notice-amber'}`}>
+              <div className="stack-xs" style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.83rem', cursor: 'pointer', fontWeight: 600 }}>
+                  <input
+                    id="shp-invoice-interchange"
+                    type="checkbox"
+                    className="check-box"
+                    style={{ marginTop: 0 }}
+                    checked={hasInvoiceInterchange}
+                    onChange={(e) => setHasInvoiceInterchange(e.target.checked)}
+                  />
+                  INVOICE INTERCHANGE sudah ada (Syarat wajib Closing)
+                </label>
+                <span className="text-xs text-muted">
+                  Kode Billing tidak berlaku pada BC 2.3 (hanya ada di BC 2.5). Tanpa INVOICE INTERCHANGE, status tidak dapat diubah ke <strong>Closing / Selesai</strong>.
+                </span>
+              </div>
+            </div>
+          )}
+
           <div className="row-between">
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.83rem', cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                className="check-box"
-                style={{ marginTop: 0 }}
-                checked={billingPaid}
-                onChange={(e) => setBillingPaid(e.target.checked)}
-              />
-              Billing sudah dibayar / NTPN terbit
-            </label>
+            {!isBc23 ? (
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.83rem', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  className="check-box"
+                  style={{ marginTop: 0 }}
+                  checked={billingPaid}
+                  onChange={(e) => setBillingPaid(e.target.checked)}
+                />
+                Billing sudah dibayar / NTPN terbit
+              </label>
+            ) : (
+              <span />
+            )}
 
             {!initial && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

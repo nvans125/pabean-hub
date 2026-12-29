@@ -66,7 +66,7 @@ export const PROJECT_OPTIONS: ProjectOptionSpec[] = [
     label: 'BC 2.3 (Lanjutan BC 2.5 + LS)',
     displayDocType: 'BC 2.3',
     storageDocType: 'BC 2.3',
-    hint: 'Dokumen BL, INVPL, ECOO, dan SURAT KEPUTUSAN (otomatis terisi). Bagian lanjutan BC 2.5 (LS) tersedia di dalam project.',
+    hint: 'Dokumen BL, INVPL, ECOO, SURAT KEPUTUSAN (otomatis terisi), dan INVOICE INTERCHANGE (wajib sebelum Closing). Lanjutan BC 2.5 (LS & kode billing) tersedia di dalam project.',
     buildDocs: ({ hasBc25 = false, skRef = '' } = {}) => [
       { id: 'doc-BL', label: 'BL (Bill of Lading)', category: 'WAJIB', required: true, checked: false },
       { id: 'doc-INVPL', label: 'INVPL (Invoice & Packing List)', category: 'WAJIB', required: true, checked: false },
@@ -78,6 +78,14 @@ export const PROJECT_OPTIONS: ProjectOptionSpec[] = [
         required: true,
         checked: true,
         note: skRef.trim() ? `Otomatis terisi • ${skRef.trim()}` : 'Otomatis terisi',
+      },
+      {
+        id: 'doc-INVOICE_INTERCHANGE',
+        label: 'INVOICE INTERCHANGE',
+        category: 'WAJIB',
+        required: true,
+        checked: false,
+        note: 'Wajib ada sebelum Closing',
       },
       {
         id: 'doc-LS',
@@ -226,4 +234,58 @@ export function isAutoFilledDoc(item: ChecklistItem): boolean {
     item.id === 'doc-SURAT_KEPUTUSAN' ||
     (item.note?.toLowerCase().includes('otomatis terisi') ?? false)
   );
+}
+
+export const INVOICE_INTERCHANGE_ID = 'doc-INVOICE_INTERCHANGE';
+
+export function isInvoiceInterchangeItem(item: ChecklistItem): boolean {
+  return item.id === INVOICE_INTERCHANGE_ID || /invoice\s*interchange/i.test(item.label);
+}
+
+export function hasCheckedInvoiceInterchange(checklist: ChecklistItem[]): boolean {
+  return checklist.some((c) => isInvoiceInterchangeItem(c) && c.checked);
+}
+
+export function upsertInvoiceInterchangeItem(
+  checklist: ChecklistItem[],
+  checked: boolean
+): ChecklistItem[] {
+  const idx = checklist.findIndex((c) => isInvoiceInterchangeItem(c));
+  if (idx >= 0) {
+    return checklist.map((c, i) =>
+      i === idx
+        ? {
+            ...c,
+            required: true,
+            checked,
+            note: checked ? 'Lengkap' : 'Wajib ada sebelum Closing',
+          }
+        : c
+    );
+  }
+  return [
+    ...checklist,
+    {
+      id: INVOICE_INTERCHANGE_ID,
+      label: 'INVOICE INTERCHANGE',
+      category: 'WAJIB',
+      required: true,
+      checked,
+      note: checked ? 'Lengkap' : 'Wajib ada sebelum Closing',
+    },
+  ];
+}
+
+export function canCloseShipment(
+  shipment: Pick<Shipment, 'docType' | 'checklist'>
+): { allowed: boolean; reason?: string } {
+  const requiresInterchange =
+    shipment.docType === 'BC 2.3' || shipment.checklist.some((c) => isInvoiceInterchangeItem(c));
+  if (requiresInterchange && !hasCheckedInvoiceInterchange(shipment.checklist)) {
+    return {
+      allowed: false,
+      reason: 'INVOICE INTERCHANGE belum ada / belum dicentang. Project tidak bisa Closing sebelum INVOICE INTERCHANGE tersedia.',
+    };
+  }
+  return { allowed: true };
 }

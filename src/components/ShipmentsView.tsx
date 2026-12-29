@@ -208,9 +208,15 @@ export function ShipmentsView({
                       <td className="num" style={{ whiteSpace: 'nowrap' }}>
                         <div className="mono text-xs font-semibold">{formatFx(s.cifValue, s.currency)}</div>
                         <div className="mono text-xs text-muted">
-                          {s.estimatedDutyIdr > 0
-                            ? `${formatIdrCompact(s.estimatedDutyIdr)}${s.billingPaid ? ' ✓' : ' (blm)'}`
-                            : 'Ekspor'}
+                          {s.docType === 'BC 2.3'
+                            ? s.estimatedDutyIdr > 0
+                              ? `${formatIdrCompact(s.estimatedDutyIdr)} (tanpa billing)`
+                              : 'Tanpa billing'
+                            : s.estimatedDutyIdr > 0
+                              ? `${formatIdrCompact(s.estimatedDutyIdr)}${s.billingPaid ? ' ✓' : ' (blm)'}`
+                              : s.direction === 'export'
+                                ? 'Ekspor'
+                                : '—'}
                         </div>
                       </td>
                       <td style={{ whiteSpace: 'nowrap' }}>

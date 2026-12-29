@@ -19,12 +19,14 @@ import {
   COMPANY_BY_CODE,
   type CompanyCode,
   type ProjectOptionCode,
+  canCloseShipment,
   detectCompanyCode,
   getDisplayDocType,
   getOptionSpec,
   getProjectOptionLabel,
   getStageShortLabel,
   getWorkflowSteps,
+  hasCheckedInvoiceInterchange,
   isAutoFilledDoc,
   isBc25Active,
   optionsForCompany,
@@ -270,6 +272,11 @@ export function ProjectsView({
   const handleToggleClosing = async (s: Shipment) => {
     const isClosed = s.status === 'DONE';
     if (!isClosed) {
+      const closeCheck = canCloseShipment(s);
+      if (!closeCheck.allowed) {
+        onNotify(closeCheck.reason || 'INVOICE INTERCHANGE belum ada. Tidak bisa Closing.');
+        return;
+      }
       const prog = getChecklistProgress(s);
       if (
         prog.missingRequired > 0 &&
@@ -556,6 +563,13 @@ export function ProjectsView({
                   </div>
 
                   {/* Alerts */}
+                  {selected.docType === 'BC 2.3' && !isClosed && !hasCheckedInvoiceInterchange(selected.checklist) && (
+                    <div className="notice notice-amber">
+                      <span className="text-xs">
+                        <strong>Syarat Closing BC 2.3:</strong> Dokumen <strong>INVOICE INTERCHANGE</strong> belum ada / belum dicentang. Project belum bisa ditandai <strong>Closing / Selesai</strong>.
+                      </span>
+                    </div>
+                  )}
                   {isClosed && prog.missingRequired > 0 && (
                     <div className="notice notice-red">
                       <span className="text-xs">
@@ -616,8 +630,8 @@ export function ProjectsView({
                       <div className="text-xs">
                         <strong>Lanjutan BC 2.5 (PT. Artha Adipersada):</strong>{' '}
                         {bc25On
-                          ? 'Aktif — dokumen LS (Laporan Surveyor) menjadi wajib sebelum Closing.'
-                          : 'Belum diaktifkan. Aktifkan saat project BC 2.3 lanjut ke BC 2.5.'}
+                          ? 'Aktif — dokumen LS (Laporan Surveyor) & kode billing berlaku pada tahap BC 2.5 (nilai pungutan dapat berbeda dari BC 2.3 karena kurs).'
+                          : 'Belum diaktifkan. Aktifkan saat project BC 2.3 lanjut ke BC 2.5 (kode billing & pungutan aktual dihitung di BC 2.5).'}
                       </div>
                       <button
                         type="button"
@@ -819,10 +833,17 @@ export function ProjectsView({
                       <div className="mono text-xs font-semibold">{formatFx(selected.cifValue, selected.currency)}</div>
                     </div>
                     <div>
-                      <div className="text-xs text-muted">Est. Pungutan</div>
+                      <div className="text-xs text-muted">
+                        {selected.docType === 'BC 2.3' ? 'Est. Pungutan BC 2.3' : 'Est. Pungutan'}
+                      </div>
                       <div className="mono text-xs font-semibold">
                         {selected.estimatedDutyIdr > 0 ? formatIdr(selected.estimatedDutyIdr) : '—'}
                       </div>
+                      {selected.docType === 'BC 2.3' && (
+                        <div className="text-xs text-muted" style={{ fontSize: 10 }}>
+                          Bisa beda dg BC 2.5 (beda kurs)
+                        </div>
+                      )}
                     </div>
                   </div>
 

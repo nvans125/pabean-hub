@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LogIn, Menu, Search } from 'lucide-react';
 import type { HsCodeEntry, NavTab, Shipment } from './types/exim';
-import type { CompanyCode } from './lib/companyRules';
+import { type CompanyCode, canCloseShipment } from './lib/companyRules';
 import { buildReminders } from './lib/reminders';
 import { useEximStore } from './hooks/useEximStore';
 import { getTodayIso } from './lib/format';
@@ -328,6 +328,13 @@ export default function App() {
         }}
         onOpenProjects={() => setActiveTab('projects')}
         onUpdateStatus={async (s, status) => {
+          if (status === 'DONE') {
+            const check = canCloseShipment(s);
+            if (!check.allowed) {
+              notify(check.reason || 'INVOICE INTERCHANGE belum ada. Tidak bisa Closing.');
+              return;
+            }
+          }
           const res = await store.upsertShipment({
             ...s,
             status,

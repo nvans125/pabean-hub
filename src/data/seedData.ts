@@ -317,6 +317,7 @@ export function createSeedShipments(): Shipment[] {
         { id: 'doc-INVPL', label: 'INVPL (Invoice & Packing List)', category: 'WAJIB', required: true, checked: true },
         { id: 'doc-ECOO', label: 'ECOO (e-COO / SKA)', category: 'SKA_FTA', required: true, checked: false },
         { id: 'doc-SURAT_KEPUTUSAN', label: 'SURAT KEPUTUSAN', category: 'KEPABEANAN', required: true, checked: true, note: 'Otomatis terisi • SK-KB/2026/001' },
+        { id: 'doc-INVOICE_INTERCHANGE', label: 'INVOICE INTERCHANGE', category: 'WAJIB', required: true, checked: false, note: 'Wajib ada sebelum Closing' },
         { id: 'doc-LS', label: 'LS (Laporan Surveyor — untuk BC 2.5)', category: 'LARTAS', required: true, checked: false, note: 'BC 2.5 Aktif' },
       ],
       createdAt: addDaysIso(today, -10),

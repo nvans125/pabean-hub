@@ -1,5 +1,5 @@
 import type { Shipment } from '../types/exim';
-import { detectCompanyCode, isBc25Active } from './companyRules';
+import { detectCompanyCode, hasCheckedInvoiceInterchange, isBc25Active } from './companyRules';
 import { daysDiffFromToday, formatDateId, getChecklistProgress } from './format';
 
 export type ReminderSeverity = 'danger' | 'warning' | 'info';
@@ -78,14 +78,17 @@ export function buildReminders(shipments: Shipment[], etaDaysWindow = 7): Remind
       const co = detectCompanyCode(s);
       const lsItem = s.checklist.find((c) => c.id === 'doc-LS' || /\bLS\b/i.test(c.label));
       const aaBc25Pending = co === 'AA' && isBc25Active(s) && !lsItem?.checked;
+      const missingInterchange = s.docType === 'BC 2.3' && !hasCheckedInvoiceInterchange(s.checklist);
 
-      if (s.status === 'RELEASED' && missingCount > 0) {
+      if (s.status === 'RELEASED' && (missingCount > 0 || missingInterchange)) {
         closingAlerts.push({
           shipment: s,
           severity: 'danger',
           kind: 'CLOSING_DOCS_MISSING',
           daysLeft: targetDays,
-          message: `Siap Closing (SPPB/Keluar), namun masih kurang ${missingCount} dokumen wajib: ${missingLabels.join(', ')}`,
+          message: missingInterchange
+            ? 'Tidak bisa Closing: INVOICE INTERCHANGE belum ada / belum dicentang.'
+            : `Siap Closing (SPPB/Keluar), namun masih kurang ${missingCount} dokumen wajib: ${missingLabels.join(', ')}`,
         });
       } else if (targetDays !== null && targetDays < 0) {
         closingAlerts.push({
@@ -95,7 +98,7 @@ export function buildReminders(shipments: Shipment[], etaDaysWindow = 7): Remind
           daysLeft: targetDays,
           message: `Melewati target closing ${Math.abs(targetDays)} hari lalu (${formatDateId(s.targetClosingDate)}).${
             missingCount > 0 ? ` Kurang ${missingCount} dok.` : ''
-          }`,
+          }${missingInterchange ? ' • INVOICE INTERCHANGE wajib belum ada.' : ''}`,
         });
       } else if (targetDays !== null && targetDays <= 2) {
         closingAlerts.push({
@@ -105,7 +108,9 @@ export function buildReminders(shipments: Shipment[], etaDaysWindow = 7): Remind
           daysLeft: targetDays,
           message: `${targetDays === 0 ? 'Target closing HARI INI' : `Target closing H-${targetDays}`} (${formatDateId(
             s.targetClosingDate
-          )}).${missingCount > 0 ? ` Kurang ${missingCount} dok.` : ''}`,
+          )}).${missingCount > 0 ? ` Kurang ${missingCount} dok.` : ''}${
+            missingInterchange ? ' • INVOICE INTERCHANGE wajib belum ada.' : ''
+          }`,
         });
       } else if (aaBc25Pending && s.status === 'RELEASED') {
         closingAlerts.push({

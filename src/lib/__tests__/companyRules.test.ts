@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   COMPANIES,
+  canCloseShipment,
   getOptionSpec,
+  hasCheckedInvoiceInterchange,
   isAutoFilledDoc,
   isBc25Active,
+  upsertInvoiceInterchangeItem,
 } from '../companyRules';
 import { buildReminders } from '../reminders';
 import { getChecklistProgress, addDaysIso, getTodayIso } from '../format';
@@ -18,17 +21,39 @@ describe('companyRules', () => {
     ]);
   });
 
-  it('auto-fills SURAT KEPUTUSAN for AA BC 2.3 and activates LS only when BC 2.5 is enabled', () => {
+  it('auto-fills SURAT KEPUTUSAN and requires INVOICE INTERCHANGE for AA BC 2.3', () => {
     const docsOff = getOptionSpec('AA_BC23').buildDocs({ hasBc25: false });
     const sk = docsOff.find((d) => d.id === 'doc-SURAT_KEPUTUSAN');
+    const interchange = docsOff.find((d) => d.id === 'doc-INVOICE_INTERCHANGE');
     const lsOff = docsOff.find((d) => d.id === 'doc-LS');
     expect(sk?.checked).toBe(true);
     expect(sk && isAutoFilledDoc(sk)).toBe(true);
+    expect(interchange?.required).toBe(true);
+    expect(interchange?.checked).toBe(false);
     expect(lsOff?.required).toBe(false);
 
     const docsOn = getOptionSpec('AA_BC23').buildDocs({ hasBc25: true });
     const lsOn = docsOn.find((d) => d.id === 'doc-LS');
     expect(lsOn?.required).toBe(true);
+  });
+
+  it('blocks closing BC 2.3 until INVOICE INTERCHANGE is checked', () => {
+    const docs = getOptionSpec('AA_BC23').buildDocs({ hasBc25: false });
+    expect(canCloseShipment({ docType: 'BC 2.3', checklist: docs }).allowed).toBe(false);
+
+    const checked = upsertInvoiceInterchangeItem(docs, true);
+    expect(hasCheckedInvoiceInterchange(checked)).toBe(true);
+    expect(canCloseShipment({ docType: 'BC 2.3', checklist: checked }).allowed).toBe(true);
+
+    // Works for legacy BC 2.3 projects that did not yet have doc-INVOICE_INTERCHANGE
+    const legacy = docs.filter((d) => d.id !== 'doc-INVOICE_INTERCHANGE');
+    expect(canCloseShipment({ docType: 'BC 2.3', checklist: legacy }).allowed).toBe(false);
+    expect(
+      canCloseShipment({
+        docType: 'BC 2.3',
+        checklist: upsertInvoiceInterchangeItem(legacy, true),
+      }).allowed
+    ).toBe(true);
   });
 
   it('creates exact checklists for AMA Opsi 1 (SKI) and Opsi 2 (Karantina)', () => {

@@ -140,7 +140,7 @@ export function ShipmentDrawer({
           </div>
 
           {/* Quick Controls */}
-          <div className="form-grid-2">
+          <div className={shipment.docType === 'BC 2.3' ? '' : 'form-grid-2'}>
             <div className="field">
               <label className="field-label" htmlFor="drawer-lane-select">
                 Penetapan Jalur
@@ -158,18 +158,20 @@ export function ShipmentDrawer({
                 ))}
               </select>
             </div>
-            <div className="field">
-              <span className="field-label">Status Kode Billing</span>
-              <button
-                type="button"
-                className={`btn btn-sm ${shipment.billingPaid ? 'btn-secondary' : 'btn-teal'}`}
-                style={{ justifyContent: 'space-between' }}
-                onClick={() => onTogglePaid(shipment)}
-              >
-                <span>{shipment.billingPaid ? 'Lunas (NTPN Terbit)' : 'Tandai Sudah Bayar'}</span>
-                <Check size={14} />
-              </button>
-            </div>
+            {shipment.docType !== 'BC 2.3' && (
+              <div className="field">
+                <span className="field-label">Status Kode Billing</span>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${shipment.billingPaid ? 'btn-secondary' : 'btn-teal'}`}
+                  style={{ justifyContent: 'space-between' }}
+                  onClick={() => onTogglePaid(shipment)}
+                >
+                  <span>{shipment.billingPaid ? 'Lunas (NTPN Terbit)' : 'Tandai Sudah Bayar'}</span>
+                  <Check size={14} />
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Key Identifiers */}
@@ -222,10 +224,18 @@ export function ShipmentDrawer({
                 </span>
               </div>
               <div className="summary-row" style={{ padding: '5px 0' }}>
-                <span className="text-muted text-xs">Est. Pungutan &amp; Billing</span>
-                <span className="mono text-xs font-semibold">
+                <span className="text-muted text-xs">
+                  {shipment.docType === 'BC 2.3' ? 'Est. Pungutan BC 2.3' : 'Est. Pungutan & Billing'}
+                </span>
+                <span className="mono text-xs font-semibold" style={{ textAlign: 'right' }}>
                   {shipment.estimatedDutyIdr > 0 ? formatIdr(shipment.estimatedDutyIdr) : '—'}
-                  {shipment.billingCode ? ` (${shipment.billingCode})` : ''}
+                  {shipment.docType === 'BC 2.3' ? (
+                    <span className="text-muted" style={{ display: 'block', fontFamily: 'inherit', fontWeight: 400 }}>
+                      Tanpa kode billing (hanya di BC 2.5); bisa berbeda dg BC 2.5 karena beda kurs.
+                    </span>
+                  ) : shipment.billingCode ? (
+                    ` (${shipment.billingCode})`
+                  ) : null}
                 </span>
               </div>
               <div className="summary-row" style={{ padding: '5px 0' }}>
@@ -236,9 +246,13 @@ export function ShipmentDrawer({
                 </span>
               </div>
               <div className="summary-row" style={{ padding: '5px 0' }}>
-                <span className="text-muted text-xs">PIC / Counterparty</span>
+                <span className="text-muted text-xs">
+                  {shipment.docType === 'BC 2.3' ? 'Supplier / Shipper' : 'PIC / Counterparty'}
+                </span>
                 <span className="text-xs font-semibold">
-                  {shipment.pic || '—'} • {shipment.counterpartyName || '—'}
+                  {shipment.docType === 'BC 2.3'
+                    ? shipment.counterpartyName || '—'
+                    : `${shipment.pic || '—'} • ${shipment.counterpartyName || '—'}`}
                 </span>
               </div>
             </div>
