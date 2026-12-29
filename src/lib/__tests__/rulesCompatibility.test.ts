@@ -16,8 +16,13 @@ describe('firestore.rules compatibility', () => {
   it('keeps seed shipments compatible with isValidProject schema', () => {
     const required = extractFieldList(rules, 'isValidProject', 'hasRequiredFields');
     const allowed = extractFieldList(rules, 'isValidProject', 'hasOnlyAllowedFields');
-    const isoDate = /^\d{4}-\d{2}-\d{2}$/;
-    const optIsoDate = /^$|^\d{4}-\d{2}-\d{2}$/;
+    const validIsoMatch = rules.match(/function validIsoDate\(val\)\s*\{[^}]*matches\('([^']+)'\)/);
+    const optIsoMatch = rules.match(/function optIsoDate\(data, key\)\s*\{[^}]*matches\('([^']+)'\)/);
+    if (!validIsoMatch || !optIsoMatch) {
+      throw new Error('Date regex validators not found in firestore.rules');
+    }
+    const isoDate = new RegExp(validIsoMatch[1].replace(/\\\\/g, '\\'));
+    const optIsoDate = new RegExp(optIsoMatch[1].replace(/\\\\/g, '\\'));
 
     expect(seed.shipments.length).toBeGreaterThan(0);
     for (const s of seed.shipments) {
@@ -32,6 +37,9 @@ describe('firestore.rules compatibility', () => {
       expect(optIsoDate.test(String(docData.updatedAt ?? ''))).toBe(true);
       expect(optIsoDate.test(String(docData.closedAt ?? ''))).toBe(true);
       expect(optIsoDate.test(String(docData.targetClosingDate ?? ''))).toBe(true);
+      expect(optIsoDate.test('')).toBe(true);
+      expect(optIsoDate.test('2026-12-29')).toBe(true);
+      expect(optIsoDate.test('2026-99-99')).toBe(false);
       expect(Array.isArray(docData.checklist)).toBe(true);
       expect((docData.checklist as unknown[]).length).toBeLessThanOrEqual(100);
       expect(Number.isInteger(docData.packages)).toBe(true);
@@ -49,6 +57,9 @@ describe('firestore.rules compatibility', () => {
     for (const key of Object.keys(payload)) {
       expect(allowed).toContain(key);
     }
+    expect(allowed).not.toContain('company');
+    expect(allowed).not.toContain('quotation');
+    expect(rules).not.toContain('match /partners/');
     expect(seed).not.toHaveProperty('partners');
     expect(seed).not.toHaveProperty('company');
     expect(seed).not.toHaveProperty('quotation');
@@ -58,5 +69,11 @@ describe('firestore.rules compatibility', () => {
     expect(rules).toContain('function isListOwner()');
     expect(rules).toContain('allow list: if isListOwner();');
     expect(rules).toContain('allow get: if isDocOwner();');
+  });
+
+  it('uses explicit [0-9] date regexes and whole-number optInt check', () => {
+    expect(rules).toContain("val.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')");
+    expect(rules).toContain("data[key].matches('^$|^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')");
+    expect(rules).toContain('math.floor(data[key]) == data[key]');
   });
 });
