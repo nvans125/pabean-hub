@@ -202,7 +202,8 @@
   color: var(--teal-700);
 }
 
-.badge-slate {
+.badge-slate,
+.badge-neutral {
   background-color: var(--slate-100);
   color: var(--slate-700);
 }
@@ -1468,4 +1469,556 @@
     padding: 60px 14px 24px;
   }
 }
+
+/* Utility */
+.stack-xs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Projects Split Layout & List */
+.projects-split {
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.project-list-row {
+  width: 100%;
+  display: block;
+  padding: 13px 14px;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  border-left: 3px solid transparent;
+  background-color: transparent;
+  text-align: left;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.project-list-row:last-child {
+  border-bottom: none;
+}
+
+.project-list-row:hover {
+  background-color: var(--bg-subtle);
+}
+
+.project-list-row.active {
+  background-color: var(--teal-50);
+  border-left-color: var(--teal-600);
+}
+
+/* Project Sequential Pipeline Stepper */
+.pipeline-card {
+  padding: 14px 16px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pipeline-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pipeline-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.pipeline-track {
+  display: flex;
+  align-items: flex-start;
+  overflow-x: auto;
+  padding: 4px 2px 6px;
+  scrollbar-width: thin;
+}
+
+.pipeline-step-wrap {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 98px;
+  display: flex;
+  justify-content: center;
+}
+
+.pipeline-step-wrap::before,
+.pipeline-step-wrap::after {
+  content: '';
+  position: absolute;
+  top: 21px;
+  height: 2.5px;
+  background-color: var(--border-default);
+  z-index: 0;
+  transition: background-color var(--transition-normal);
+}
+
+.pipeline-step-wrap::before {
+  left: 0;
+  right: 50%;
+}
+
+.pipeline-step-wrap::after {
+  left: 50%;
+  right: 0;
+}
+
+.pipeline-step-wrap:first-child::before,
+.pipeline-step-wrap:last-child::after {
+  display: none;
+}
+
+.pipeline-step-wrap.prev-active::before {
+  background-color: var(--teal-600);
+}
+
+.pipeline-step-wrap.next-active::after {
+  background-color: var(--teal-600);
+}
+
+.pipeline-step {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  text-align: center;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
+}
+
+.pipeline-step:hover {
+  background-color: var(--bg-surface);
+  border-color: var(--border-subtle);
+}
+
+.pipeline-step:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(13, 115, 119, 0.22);
+}
+
+.pipeline-step.locked {
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.pipeline-step.locked:hover {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.pipeline-node {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid var(--border-default);
+  background-color: var(--bg-surface);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  transition: all var(--transition-normal);
+  flex-shrink: 0;
+}
+
+.pipeline-step.done .pipeline-node {
+  background-color: var(--teal-600);
+  border-color: var(--teal-600);
+  color: #ffffff;
+}
+
+.pipeline-step.current .pipeline-node {
+  background-color: var(--navy-900);
+  border-color: var(--navy-900);
+  color: #ffffff;
+  box-shadow: 0 0 0 4px rgba(15, 34, 56, 0.14);
+}
+
+.pipeline-step.done.current .pipeline-node {
+  background-color: var(--green-600);
+  border-color: var(--green-600);
+  color: #ffffff;
+  box-shadow: 0 0 0 4px rgba(19, 132, 98, 0.18);
+}
+
+.pipeline-step.locked .pipeline-node {
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background-color: var(--bg-canvas);
+  color: var(--text-muted);
+}
+
+.pipeline-step.upcoming:hover .pipeline-node {
+  border-color: var(--teal-600);
+  color: var(--teal-700);
+}
+
+.pipeline-label {
+  font-size: 0.74rem;
+  line-height: 1.25;
+  font-weight: 500;
+  color: var(--text-secondary);
+  max-width: 112px;
+}
+
+.pipeline-step.done .pipeline-label {
+  color: var(--text-primary);
+}
+
+.pipeline-step.current .pipeline-label {
+  color: var(--navy-900);
+  font-weight: 700;
+}
+
+.pipeline-step.done.current .pipeline-label {
+  color: var(--green-700);
+}
+
+.pipeline-meta {
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+}
+
+.pipeline-step.done .pipeline-meta {
+  color: var(--teal-700);
+  background-color: var(--teal-50);
+}
+
+.pipeline-step.current .pipeline-meta {
+  color: var(--navy-900);
+  background-color: var(--bg-active);
+}
+
+.pipeline-step.done.current .pipeline-meta {
+  color: var(--green-700);
+  background-color: var(--green-50);
+}
+
+/* Checklist Dokumen Card */
+.checklist-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-surface);
+  overflow: hidden;
+  box-shadow: var(--shadow-xs);
+}
+
+.checklist-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px 10px;
+}
+
+.checklist-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.checklist-progress-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 16px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.checklist-filter-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.checklist-filter-pill {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  transition: all var(--transition-fast);
+}
+
+.checklist-filter-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.checklist-filter-pill.active {
+  background-color: var(--teal-50);
+  border-color: var(--teal-600);
+  color: var(--teal-700);
+}
+
+.checklist-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.checklist-empty {
+  padding: 22px 16px;
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.checklist-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  border-left: 3px solid transparent;
+  background-color: var(--bg-surface);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.checklist-row:last-child {
+  border-bottom: none;
+}
+
+.checklist-row:hover {
+  background-color: var(--bg-subtle);
+}
+
+.checklist-row.is-checked {
+  background-color: rgba(19, 132, 98, 0.035);
+  border-left-color: var(--green-600);
+}
+
+.checklist-row.is-missing-req {
+  border-left-color: var(--amber-500);
+}
+
+.checklist-row.is-inactive {
+  opacity: 0.62;
+  background-color: var(--bg-subtle);
+  border-left-color: var(--border-default);
+}
+
+.doc-check-btn {
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 6px;
+  border: 1.75px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: #ffffff;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  padding: 0;
+  transition: all var(--transition-fast);
+}
+
+.doc-check-btn:hover:not(:disabled) {
+  border-color: var(--teal-600);
+  box-shadow: 0 0 0 3px rgba(13, 115, 119, 0.14);
+}
+
+.doc-check-btn.required-empty {
+  border-color: var(--amber-500);
+  background-color: var(--amber-50);
+}
+
+.doc-check-btn.checked {
+  background-color: var(--green-600);
+  border-color: var(--green-600);
+  color: #ffffff;
+}
+
+.doc-check-btn:disabled {
+  cursor: not-allowed;
+  background-color: var(--bg-active);
+  border-color: var(--border-default);
+}
+
+.checklist-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.checklist-item-label {
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+.checklist-item-label.checked {
+  text-decoration: line-through;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.checklist-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.doc-cat-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.checklist-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.checklist-delete-btn {
+  color: var(--text-muted);
+  padding: 5px 7px;
+}
+
+.checklist-delete-btn:hover {
+  color: var(--red-700);
+  background-color: var(--red-50);
+}
+
+.checklist-add-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px;
+  background-color: var(--bg-subtle);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.checklist-req-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background-color: var(--bg-surface);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+/* Dark Mode Overrides for Projects Pipeline & Checklist */
+:root[data-theme='dark'] .pipeline-card {
+  background-color: rgba(12, 20, 33, 0.52);
+  border-color: var(--border-subtle);
+}
+
+:root[data-theme='dark'] .pipeline-step.done .pipeline-node {
+  background-color: #0f766e;
+  border-color: #14b8a6;
+  color: #e6fffa;
+}
+
+:root[data-theme='dark'] .pipeline-step.current .pipeline-node {
+  background-color: var(--teal-600);
+  border-color: var(--teal-500);
+  color: #042f2e;
+  box-shadow: 0 0 0 4px rgba(45, 212, 191, 0.2);
+}
+
+:root[data-theme='dark'] .pipeline-step.done.current .pipeline-node {
+  background-color: #059669;
+  border-color: #34d399;
+  color: #ecfdf5;
+  box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.22);
+}
+
+:root[data-theme='dark'] .pipeline-step.current .pipeline-label {
+  color: var(--teal-400);
+}
+
+:root[data-theme='dark'] .pipeline-step.done.current .pipeline-label {
+  color: var(--green-700);
+}
+
+:root[data-theme='dark'] .pipeline-step.current .pipeline-meta {
+  background-color: var(--teal-50);
+  color: var(--teal-400);
+}
+
+:root[data-theme='dark'] .pipeline-step-wrap.prev-active::before,
+:root[data-theme='dark'] .pipeline-step-wrap.next-active::after {
+  background-color: #14b8a6;
+}
+
+:root[data-theme='dark'] .checklist-row.is-checked {
+  background-color: rgba(16, 185, 129, 0.06);
+}
+
+:root[data-theme='dark'] .doc-check-btn.checked {
+  background-color: #059669;
+  border-color: #34d399;
+  color: #ecfdf5;
+}
+
+@media (max-width: 1080px) {
+  .projects-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .pipeline-step-wrap {
+    min-width: 84px;
+  }
+  .checklist-row {
+    padding: 11px 12px;
+  }
+  .checklist-card-header,
+  .checklist-progress-bar,
+  .checklist-add-bar {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+}
+
 

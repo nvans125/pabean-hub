@@ -329,6 +329,9 @@ export const BC25_LANE_OPTIONS: { value: Shipment['lane']; code: string; label: 
 ];
 
 export function getLaneLabelForDoc(lane: Shipment['lane'], docType?: DocType): string {
+  if (docType === 'BC 2.3' && (lane === 'HIJAU' || lane === 'BELUM')) {
+    return 'SPPB';
+  }
   if (docType === 'BC 2.5') {
     const found = BC25_LANE_OPTIONS.find((opt) => opt.value === lane);
     if (found) return found.label;
@@ -365,6 +368,7 @@ export function buildBc25FromParent(parent: Shipment, todayIso: string, newId: s
       : `${parent.projectName} — BC 2.5 (Keluar TPB)`,
     closedAt: '',
     docType: 'BC 2.5',
+    incoterm: 'CIF',
     noAju: `000025-000000-${todayIso.replace(/-/g, '')}-${String(Math.floor(100000 + Math.random() * 899999))}`,
     nopen: '',
     nopenDate: '',

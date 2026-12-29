@@ -3,6 +3,7 @@ import {
   Check,
   CheckCircle2,
   FolderPlus,
+  Lock,
   MessageSquare,
   Plus,
   RotateCcw,
@@ -34,6 +35,7 @@ import {
   isAutoFilledDoc,
   isBc25Active,
   isBc25SppbComplete,
+  isInvoiceInterchangeItem,
   isShipmentComplete,
   optionsForCompany,
 } from '../lib/companyRules';
@@ -73,6 +75,15 @@ interface ProjectsViewProps {
 }
 
 type ProjectTab = 'active' | 'missing' | 'closed' | 'all';
+type DocFilter = 'all' | 'pending' | 'done';
+
+const DOC_CATEGORY_LABEL: Record<ChecklistItem['category'], string> = {
+  WAJIB: 'Dok. Wajib',
+  KEPABEANAN: 'Kepabeanan',
+  SKA_FTA: 'SKA / FTA',
+  LARTAS: 'Lartas',
+  LOGISTIK: 'Logistik',
+};
 
 export function ProjectsView({
   shipments,
@@ -90,6 +101,7 @@ export function ProjectsView({
 }: ProjectsViewProps) {
   const [companyFilter, setCompanyFilter] = useState<CompanyCode | ''>(initialCompanyFilter);
   const [tab, setTab] = useState<ProjectTab>('active');
+  const [docFilter, setDocFilter] = useState<DocFilter>('all');
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string>(initialSelectedId || shipments[0]?.id || '');
   const [createOpen, setCreateOpen] = useState(false);
@@ -231,7 +243,7 @@ export function ProjectsView({
       dischargeDate: '',
       freeTimeDays: 7,
       sppbNpeDate: '',
-      lane: 'BELUM',
+      lane: opt.storageDocType === 'BC 2.3' ? 'HIJAU' : 'BELUM',
       status: 'DRAFT',
       pic: '',
       notes: notes.trim(),
@@ -666,48 +678,108 @@ export function ProjectsView({
                     </div>
                   )}
 
-                  {/* Sequential Flow */}
-                  <div>
-                    <div className="row-between" style={{ marginBottom: 6 }}>
-                      <span className="text-xs font-semibold text-secondary" style={{ textTransform: 'uppercase' }}>
-                        {isBc25Doc ? 'Alur BC 2.5 (Dokumen → Sending PIB → Billing → Penjaluran → SPPB)' : 'Urutan Project (Awal → Closing)'}
-                      </span>
-                      <span className="text-xs text-muted">
-                        {isBc25Doc ? 'Cukup sampai SPPB (tidak perlu Closing)' : 'Klik tahap untuk memperbarui'}
-                      </span>
-                    </div>
-                    <div className="pipeline-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))' }}>
-                      {steps.map((st, idx) => {
-                        const isDone = activeIdx >= 0 && idx < activeIdx;
-                        const isCur = st.status === selected.status;
-                        return (
-                          <button
-                            key={st.status}
-                            type="button"
-                            className={`pipeline-step ${isDone ? 'done' : ''} ${isCur ? 'current' : ''}`}
-                            onClick={async () => {
-                              if (st.status === 'DONE') {
-                                await handleToggleClosing(selected);
-                                return;
-                              }
-                              if (
-                                isBc25Doc &&
-                                !selected.billingPaid &&
-                                (st.status === 'INSPECTION' || st.status === 'RELEASED')
-                              ) {
-                                onNotify('Bayar Kode Billing BC 2.5 terlebih dahulu sebelum masuk tahap Penjaluran / Keluar TPB.');
-                                return;
-                              }
-                              const res = await onUpsertShipment({ ...selected, status: st.status, closedAt: '' });
-                              if (res.id) onNotify(`Tahap diperbarui ke: ${st.label}`);
-                            }}
-                          >
-                            <span>{st.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  {/* Sequential Flow Stepper */}
+                  {(() => {
+                    const effectiveIdx = activeIdx >= 0 ? activeIdx : 0;
+                    const displayStageNo = isClosed || isBc25Done ? steps.length : Math.min(steps.length, effectiveIdx + 1);
+                    return (
+                      <div className="pipeline-card">
+                        <div className="pipeline-header">
+                          <div className="row-gap" style={{ gap: 8 }}>
+                            <span className="pipeline-title">
+                              {isBc25Doc
+                                ? 'Alur BC 2.5 (Dokumen → Sending PIB → Billing → Penjaluran → SPPB)'
+                                : 'Urutan Project (Awal → Closing)'}
+                            </span>
+                            <span className={`badge ${isClosed || isBc25Done ? 'badge-green' : 'badge-teal'}`}>
+                              {isClosed || isBc25Done
+                                ? `Selesai (${steps.length}/${steps.length})`
+                                : `Tahap ${displayStageNo} dari ${steps.length}`}
+                            </span>
+                          </div>
+                          <span className="text-xs text-muted">
+                            {isBc25Doc ? 'Cukup sampai SPPB (tidak perlu Closing)' : 'Klik tahap untuk memperbarui'}
+                          </span>
+                        </div>
+
+                        <div className="pipeline-track" role="list" aria-label="Tahapan project">
+                          {steps.map((st, idx) => {
+                            const isDone = (isClosed || isBc25Done) ? idx < steps.length - 1 : activeIdx >= 0 && idx < activeIdx;
+                            const isCur = (isClosed || isBc25Done) ? idx === steps.length - 1 : st.status === selected.status;
+                            const isLocked =
+                              isBc25Doc &&
+                              !selected.billingPaid &&
+                              (st.status === 'INSPECTION' || st.status === 'RELEASED');
+                            const shortTitle = st.label.replace(/^\d+\.\s*/, '');
+                            const prevComplete = isDone || isCur;
+                            const nextComplete = isDone;
+                            const stateClass = isCur
+                              ? isClosed || isBc25Done
+                                ? 'done current'
+                                : 'current'
+                              : isDone
+                                ? 'done'
+                                : isLocked
+                                  ? 'locked'
+                                  : 'upcoming';
+
+                            return (
+                              <div
+                                key={st.status}
+                                role="listitem"
+                                className={`pipeline-step-wrap ${prevComplete && idx > 0 ? 'prev-active' : ''} ${nextComplete && idx < steps.length - 1 ? 'next-active' : ''}`}
+                              >
+                                <button
+                                  type="button"
+                                  className={`pipeline-step ${stateClass}`}
+                                  aria-current={isCur ? 'step' : undefined}
+                                  title={
+                                    isLocked
+                                      ? 'Bayar Kode Billing BC 2.5 terlebih dahulu'
+                                      : `Pindah ke tahap: ${st.label}`
+                                  }
+                                  onClick={async () => {
+                                    if (st.status === 'DONE') {
+                                      await handleToggleClosing(selected);
+                                      return;
+                                    }
+                                    if (isLocked) {
+                                      onNotify('Bayar Kode Billing BC 2.5 terlebih dahulu sebelum masuk tahap Penjaluran / Keluar TPB.');
+                                      return;
+                                    }
+                                    const res = await onUpsertShipment({ ...selected, status: st.status, closedAt: '' });
+                                    if (res.id) onNotify(`Tahap diperbarui ke: ${st.label}`);
+                                  }}
+                                >
+                                  <span className="pipeline-node" aria-hidden="true">
+                                    {isDone || (isCur && (isClosed || isBc25Done)) ? (
+                                      <Check size={14} strokeWidth={2.75} />
+                                    ) : isLocked ? (
+                                      <Lock size={12} />
+                                    ) : (
+                                      idx + 1
+                                    )}
+                                  </span>
+                                  <span className="pipeline-label">{shortTitle}</span>
+                                  <span className="pipeline-meta">
+                                    {isCur && (isClosed || isBc25Done)
+                                      ? 'Selesai'
+                                      : isCur
+                                        ? 'Aktif'
+                                        : isDone
+                                          ? 'Selesai'
+                                          : isLocked
+                                            ? 'Terkunci'
+                                            : 'Menunggu'}
+                                  </span>
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* AA BC 2.3 -> BC 2.5 Panel */}
                   {co === 'AA' && selected.docType === 'BC 2.3' && (
@@ -893,175 +965,237 @@ export function ProjectsView({
                     </div>
                   )}
 
-                  {/* Checklist */}
-                  <div>
-                    <div className="row-between" style={{ marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: 14 }} className="row-gap">
-                          <span>Dokumen Kelengkapan</span>
-                          <span className={`badge mono ${prog.missingRequired === 0 ? 'badge-green' : 'badge-amber'}`}>
-                            {prog.done}/{prog.total} ({prog.pct}%)
-                          </span>
-                        </div>
-                        <div className="text-xs text-muted">
-                          {prog.missingRequired > 0
-                            ? `${prog.missingRequired} dokumen wajib belum lengkap.`
-                            : 'Semua dokumen wajib sudah lengkap!'}
-                        </div>
-                      </div>
-                      <div className="row-gap">
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={async () => {
-                            await copyToClipboard(buildShipmentWaUpdate(selected));
-                            onNotify('Ringkasan project disalin untuk WhatsApp.');
-                          }}
-                        >
-                          <MessageSquare size={13} /> Status WA
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={async () => {
-                            await copyToClipboard(buildMissingDocsWaMessage(selected));
-                            onNotify('Daftar kekurangan dokumen disalin untuk WhatsApp.');
-                          }}
-                        >
-                          Minta Dok.
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="progress-track" style={{ marginBottom: 10 }}>
-                      <div
-                        className="progress-fill"
-                        style={{
-                          width: `${prog.pct}%`,
-                          background: prog.missingRequired === 0 ? 'var(--green-600)' : 'var(--teal-600)',
-                        }}
-                      />
-                    </div>
-
-                    <div className="surface" style={{ overflow: 'hidden' }}>
-                      {selected.checklist.map((item) => {
-                        const auto = isAutoFilledDoc(item);
-                        const isLartasDi = item.id === 'doc-LARTAS_DI' || /lartas\s*di/i.test(item.label);
-                        const isLs = item.id === 'doc-LS' || item.id.startsWith('doc-BC25_');
-                        const isInactive = !item.required && (isLs || isLartasDi);
-                        return (
-                          <div
-                            key={item.id}
-                            className="checklist-row"
-                            style={{ opacity: isInactive ? 0.65 : 1, justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}
-                          >
-                            <div className="row-gap" style={{ flex: 1, minWidth: 200 }}>
-                              <button
-                                type="button"
-                                className={`check-box ${item.checked ? 'checked' : ''}`}
-                                disabled={isInactive}
-                                onClick={() => onToggleChecklist(selected.id, item.id)}
-                                aria-label={`Centang ${item.label}`}
-                              >
-                                {item.checked && <Check size={12} />}
-                              </button>
-                              <div style={{ minWidth: 0 }}>
-                                <div
-                                  style={{
-                                    fontSize: 13,
-                                    fontWeight: 500,
-                                    textDecoration: item.checked ? 'line-through' : undefined,
-                                    color: item.checked ? 'var(--text-muted)' : 'var(--text-primary)',
-                                  }}
-                                >
-                                  {item.label}
-                                </div>
-                                <div className="row-gap" style={{ marginTop: 2, flexWrap: 'wrap' }}>
-                                  {auto && <span className="badge badge-green">Otomatis Terisi</span>}
-                                  {isLs && <span className="badge badge-blue">BC 2.5</span>}
-                                  {isInactive ? (
-                                    <span className="badge badge-neutral">Tidak Dibutuhkan</span>
-                                  ) : item.checked ? (
-                                    <span className="badge badge-green">Ada</span>
-                                  ) : item.required ? (
-                                    <span className="badge badge-red">Wajib</span>
-                                  ) : (
-                                    <span className="badge badge-neutral">Opsional</span>
-                                  )}
-                                  {item.note && <span className="text-xs text-muted">{item.note}</span>}
-                                </div>
-                              </div>
+                  {/* Checklist Dokumen */}
+                  {(() => {
+                    const totalItems = selected.checklist.length;
+                    const doneItems = selected.checklist.filter((c) => c.checked).length;
+                    const pendingItems = selected.checklist.filter((c) => {
+                      const isLartasDi = c.id === 'doc-LARTAS_DI' || /lartas\s*di/i.test(c.label);
+                      const isLs = c.id === 'doc-LS' || c.id.startsWith('doc-BC25_');
+                      const isInactive = !c.required && (isLs || isLartasDi);
+                      return !c.checked && !isInactive;
+                    }).length;
+                    const visibleDocs = selected.checklist.filter((item) => {
+                      const isLartasDi = item.id === 'doc-LARTAS_DI' || /lartas\s*di/i.test(item.label);
+                      const isLs = item.id === 'doc-LS' || item.id.startsWith('doc-BC25_');
+                      const isInactive = !item.required && (isLs || isLartasDi);
+                      if (docFilter === 'done') return item.checked;
+                      if (docFilter === 'pending') return !item.checked && !isInactive;
+                      return true;
+                    });
+                    return (
+                      <div className="checklist-card">
+                        <div className="checklist-card-header">
+                          <div className="stack-xs" style={{ minWidth: 200, flex: 1 }}>
+                            <div className="row-gap" style={{ gap: 8 }}>
+                              <span className="checklist-title">Dokumen Kelengkapan</span>
+                              <span className={`badge mono ${prog.missingRequired === 0 ? 'badge-green' : 'badge-amber'}`}>
+                                {prog.done}/{prog.total} • {prog.pct}%
+                              </span>
+                              {prog.missingRequired > 0 ? (
+                                <span className="badge badge-red">Kurang {prog.missingRequired} Wajib</span>
+                              ) : (
+                                <span className="badge badge-green">Lengkap</span>
+                              )}
                             </div>
-
-                            <div className="row-gap">
-                              {isLartasDi && (
-                                <button
-                                  type="button"
-                                  className={`btn btn-sm ${item.required ? 'btn-teal' : 'btn-secondary'}`}
-                                  onClick={() => handleToggleLartasDi(selected, item)}
-                                >
-                                  {item.required ? 'Dibutuhkan: Ya' : 'Aktifkan DI'}
-                                </button>
-                              )}
-                              {!auto && !item.id.startsWith('doc-') && (
-                                <button
-                                  type="button"
-                                  className="btn btn-ghost btn-sm"
-                                  onClick={() => onDeleteChecklistItem(selected.id, item.id)}
-                                  aria-label="Hapus dokumen"
-                                >
-                                  <Trash2 size={13} />
-                                </button>
-                              )}
+                            <div className="text-xs text-muted">
+                              {prog.missingRequired > 0
+                                ? `${prog.missingRequired} dokumen wajib belum lengkap — klik baris atau kotak centang untuk menandai.`
+                                : 'Semua dokumen wajib sudah lengkap dan siap diproses.'}
                             </div>
                           </div>
-                        );
-                      })}
+                          <div className="row-gap">
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={async () => {
+                                await copyToClipboard(buildShipmentWaUpdate(selected));
+                                onNotify('Ringkasan project disalin untuk WhatsApp.');
+                              }}
+                            >
+                              <MessageSquare size={13} /> Status WA
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={async () => {
+                                await copyToClipboard(buildMissingDocsWaMessage(selected));
+                                onNotify('Daftar kekurangan dokumen disalin untuk WhatsApp.');
+                              }}
+                            >
+                              Minta Dok.
+                            </button>
+                          </div>
+                        </div>
 
-                      <form
-                        onSubmit={handleAddDoc}
-                        style={{
-                          padding: '10px 12px',
-                          background: 'var(--bg-subtle)',
-                          borderTop: '1px solid var(--border-subtle)',
-                          display: 'flex',
-                          gap: 8,
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        <input
-                          className="input input-sm"
-                          style={{ flex: 1, minWidth: 180 }}
-                          placeholder="Tambah dokumen tambahan lain..."
-                          value={newDocLabel}
-                          onChange={(e) => setNewDocLabel(e.target.value)}
-                        />
-                        <select
-                          className="select select-sm"
-                          style={{ width: 'auto' }}
-                          value={newDocCategory}
-                          onChange={(e) => setNewDocCategory(e.target.value as ChecklistItem['category'])}
-                        >
-                          <option value="WAJIB">Dok. Wajib</option>
-                          <option value="KEPABEANAN">Kepabeanan</option>
-                          <option value="SKA_FTA">SKA / FTA</option>
-                          <option value="LARTAS">Lartas</option>
-                          <option value="LOGISTIK">Logistik</option>
-                        </select>
-                        <label className="text-xs text-secondary row-gap" style={{ cursor: 'pointer' }}>
+                        <div className="checklist-progress-bar">
+                          <div className="progress-track" style={{ height: 8 }}>
+                            <div
+                              className="progress-fill"
+                              style={{
+                                width: `${prog.pct}%`,
+                                background: prog.missingRequired === 0 ? 'var(--green-600)' : 'var(--teal-600)',
+                              }}
+                            />
+                          </div>
+                          <div className="checklist-filter-row" role="tablist" aria-label="Filter dokumen checklist">
+                            {(
+                              [
+                                ['all', `Semua (${totalItems})`],
+                                ['pending', `Belum Ada (${pendingItems})`],
+                                ['done', `Selesai (${doneItems})`],
+                              ] as [DocFilter, string][]
+                            ).map(([key, label]) => (
+                              <button
+                                key={key}
+                                type="button"
+                                role="tab"
+                                aria-selected={docFilter === key}
+                                className={`checklist-filter-pill ${docFilter === key ? 'active' : ''}`}
+                                onClick={() => setDocFilter(key)}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="checklist-list">
+                          {visibleDocs.length === 0 ? (
+                            <div className="checklist-empty">
+                              {docFilter === 'pending'
+                                ? 'Tidak ada dokumen yang kurang pada filter ini.'
+                                : docFilter === 'done'
+                                  ? 'Belum ada dokumen yang dicentang.'
+                                  : 'Belum ada dokumen pada project ini.'}
+                            </div>
+                          ) : (
+                            visibleDocs.map((item) => {
+                              const auto = isAutoFilledDoc(item);
+                              const isInterchange = isInvoiceInterchangeItem(item);
+                              const isLartasDi = item.id === 'doc-LARTAS_DI' || /lartas\s*di/i.test(item.label);
+                              const isLs = item.id === 'doc-LS' || item.id.startsWith('doc-BC25_');
+                              const isInactive = !item.required && (isLs || isLartasDi);
+                              const isMissingReq = !item.checked && item.required && !isInactive;
+                              const rowClass = [
+                                'checklist-row',
+                                item.checked ? 'is-checked' : '',
+                                isMissingReq ? 'is-missing-req' : '',
+                                isInactive ? 'is-inactive' : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' ');
+                              return (
+                                <div key={item.id} className={rowClass}>
+                                  <button
+                                    type="button"
+                                    className={`doc-check-btn ${item.checked ? 'checked' : ''} ${isMissingReq ? 'required-empty' : ''}`}
+                                    disabled={isInactive}
+                                    onClick={() => onToggleChecklist(selected.id, item.id)}
+                                    aria-label={`Centang ${item.label}`}
+                                    aria-pressed={item.checked}
+                                  >
+                                    {item.checked && <Check size={13} strokeWidth={2.75} />}
+                                  </button>
+
+                                  <div
+                                    className="checklist-content"
+                                    onClick={() => {
+                                      if (!isInactive) onToggleChecklist(selected.id, item.id);
+                                    }}
+                                    style={{ cursor: isInactive ? 'default' : 'pointer' }}
+                                  >
+                                    <div className={`checklist-item-label ${item.checked ? 'checked' : ''}`}>
+                                      {item.label}
+                                    </div>
+                                    <div className="checklist-badges">
+                                      <span className="doc-cat-chip">
+                                        {DOC_CATEGORY_LABEL[item.category] ?? item.category}
+                                      </span>
+                                      {auto && <span className="badge badge-green">Otomatis Terisi</span>}
+                                      {isLs && <span className="badge badge-blue">BC 2.5</span>}
+                                      {isInterchange && !item.checked && (
+                                        <span className="badge badge-amber">Syarat Closing</span>
+                                      )}
+                                      {isInactive ? (
+                                        <span className="badge badge-neutral">Tidak Dibutuhkan</span>
+                                      ) : item.checked ? (
+                                        <span className="badge badge-green">Ada</span>
+                                      ) : item.required ? (
+                                        <span className="badge badge-red">Wajib</span>
+                                      ) : (
+                                        <span className="badge badge-neutral">Opsional</span>
+                                      )}
+                                      {item.note && <span className="text-xs text-muted">{item.note}</span>}
+                                    </div>
+                                  </div>
+
+                                  <div className="checklist-actions">
+                                    {isLartasDi && (
+                                      <button
+                                        type="button"
+                                        className={`btn btn-sm ${item.required ? 'btn-teal' : 'btn-secondary'}`}
+                                        onClick={() => handleToggleLartasDi(selected, item)}
+                                      >
+                                        {item.required ? 'Dibutuhkan: Ya' : 'Aktifkan DI'}
+                                      </button>
+                                    )}
+                                    {!auto && !item.id.startsWith('doc-') && (
+                                      <button
+                                        type="button"
+                                        className="btn btn-ghost btn-sm checklist-delete-btn"
+                                        onClick={() => onDeleteChecklistItem(selected.id, item.id)}
+                                        aria-label={`Hapus ${item.label}`}
+                                        title="Hapus dokumen tambahan"
+                                      >
+                                        <Trash2 size={14} />
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+
+                        <form onSubmit={handleAddDoc} className="checklist-add-bar">
                           <input
-                            type="checkbox"
-                            checked={newDocRequired}
-                            onChange={(e) => setNewDocRequired(e.target.checked)}
+                            className="input input-sm"
+                            style={{ flex: 1, minWidth: 180 }}
+                            placeholder="Tambah dokumen tambahan lain..."
+                            value={newDocLabel}
+                            onChange={(e) => setNewDocLabel(e.target.value)}
                           />
-                          Wajib
-                        </label>
-                        <button type="submit" className="btn btn-primary btn-sm">
-                          <Plus size={14} /> Tambah
-                        </button>
-                      </form>
-                    </div>
-                  </div>
+                          <select
+                            className="select select-sm"
+                            style={{ width: 'auto' }}
+                            value={newDocCategory}
+                            onChange={(e) => setNewDocCategory(e.target.value as ChecklistItem['category'])}
+                            aria-label="Kategori dokumen"
+                          >
+                            <option value="WAJIB">Dok. Wajib</option>
+                            <option value="KEPABEANAN">Kepabeanan</option>
+                            <option value="SKA_FTA">SKA / FTA</option>
+                            <option value="LARTAS">Lartas</option>
+                            <option value="LOGISTIK">Logistik</option>
+                          </select>
+                          <label className="checklist-req-toggle">
+                            <input
+                              type="checkbox"
+                              className="check-box"
+                              style={{ marginTop: 0, width: 15, height: 15 }}
+                              checked={newDocRequired}
+                              onChange={(e) => setNewDocRequired(e.target.checked)}
+                            />
+                            <span>Wajib</span>
+                          </label>
+                          <button type="submit" className="btn btn-primary btn-sm" disabled={!newDocLabel.trim()}>
+                            <Plus size={14} /> Tambah
+                          </button>
+                        </form>
+                      </div>
+                    );
+                  })()}
 
                   {selected.notes && (
                     <div className="notice notice-amber">

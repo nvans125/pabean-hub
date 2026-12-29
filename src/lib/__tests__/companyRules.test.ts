@@ -71,6 +71,8 @@ describe('companyRules', () => {
       'doc-BC25_ECOO',
       'doc-BC25_LS',
     ]);
+    expect(getLaneLabelForDoc('HIJAU', 'BC 2.3')).toBe('SPPB');
+    expect(getLaneLabelForDoc('BELUM', 'BC 2.3')).toBe('SPPB');
     expect(getLaneLabelForDoc('HIJAU', 'BC 2.5')).toBe('SPPB');
     expect(getLaneLabelForDoc('KUNING', 'BC 2.5')).toBe('SPJK');
     expect(getLaneLabelForDoc('MERAH', 'BC 2.5')).toBe('SPJM');
@@ -79,6 +81,7 @@ describe('companyRules', () => {
     const parent = createSeedShipments()[0];
     const child = buildBc25FromParent(parent, '2026-12-29', 'shp-aa-001-bc25');
     expect(child.docType).toBe('BC 2.5');
+    expect(child.incoterm).toBe('CIF');
     expect(getDisplayDocType(child)).toBe('BC 2.5');
     expect(child.billingCode).toBe('');
     expect(child.billingPaid).toBe(false);

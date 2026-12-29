@@ -4,8 +4,9 @@ import { getLaneLabelForDoc } from '../lib/companyRules';
 import type { FreeTimeStatus } from '../lib/format';
 
 export function LaneBadge({ lane, docType }: { lane: CustomsLane; docType?: DocType }) {
+  const isBc23AutoSppb = docType === 'BC 2.3' && (lane === 'HIJAU' || lane === 'BELUM');
   const tone =
-    lane === 'HIJAU'
+    isBc23AutoSppb || lane === 'HIJAU'
       ? 'badge-green'
       : lane === 'KUNING'
         ? 'badge-amber'
