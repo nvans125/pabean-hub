@@ -1,8 +1,9 @@
-import type { CustomsLane, ShipmentStatus } from '../types/exim';
-import { LANE_LABEL, SHIPMENT_STATUS_LABEL } from '../types/exim';
+import type { CustomsLane, DocType, ShipmentStatus } from '../types/exim';
+import { SHIPMENT_STATUS_LABEL } from '../types/exim';
+import { getLaneLabelForDoc } from '../lib/companyRules';
 import type { FreeTimeStatus } from '../lib/format';
 
-export function LaneBadge({ lane }: { lane: CustomsLane }) {
+export function LaneBadge({ lane, docType }: { lane: CustomsLane; docType?: DocType }) {
   const tone =
     lane === 'HIJAU'
       ? 'badge-green'
@@ -16,7 +17,7 @@ export function LaneBadge({ lane }: { lane: CustomsLane }) {
   return (
     <span className={`badge ${tone}`}>
       <span className="badge-dot" aria-hidden="true" />
-      {LANE_LABEL[lane]}
+      {getLaneLabelForDoc(lane, docType)}
     </span>
   );
 }

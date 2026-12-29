@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   COMPANIES,
+  buildBc25Checklist,
+  buildBc25FromParent,
   canCloseShipment,
+  findBc23Parent,
+  findBc25Child,
+  getDisplayDocType,
+  getLaneLabelForDoc,
   getOptionSpec,
+  getWorkflowSteps,
   hasCheckedInvoiceInterchange,
   isAutoFilledDoc,
   isBc25Active,
@@ -54,6 +61,31 @@ describe('companyRules', () => {
         checklist: upsertInvoiceInterchangeItem(legacy, true),
       }).allowed
     ).toBe(true);
+  });
+
+  it('builds BC 2.5 form with INVPL, SC, ECOO, LS and maps lanes to SPPB/SPJK/SPJM', () => {
+    const bc25Docs = buildBc25Checklist();
+    expect(bc25Docs.map((d) => d.id)).toEqual([
+      'doc-BC25_INVPL',
+      'doc-BC25_SC',
+      'doc-BC25_ECOO',
+      'doc-BC25_LS',
+    ]);
+    expect(getLaneLabelForDoc('HIJAU', 'BC 2.5')).toBe('SPPB');
+    expect(getLaneLabelForDoc('KUNING', 'BC 2.5')).toBe('SPJK');
+    expect(getLaneLabelForDoc('MERAH', 'BC 2.5')).toBe('SPJM');
+    expect(getLaneLabelForDoc('HIJAU', 'PIB 2.0')).toBe('Jalur Hijau');
+
+    const parent = createSeedShipments()[0];
+    const child = buildBc25FromParent(parent, '2026-12-29', 'shp-aa-001-bc25');
+    expect(child.docType).toBe('BC 2.5');
+    expect(getDisplayDocType(child)).toBe('BC 2.5');
+    expect(child.billingCode).toBe('');
+    expect(child.billingPaid).toBe(false);
+    expect(child.estimatedDutyIdr).toBe(0);
+    expect(findBc25Child(parent, [parent, child])?.id).toBe(child.id);
+    expect(findBc23Parent(child, [parent, child])?.id).toBe(parent.id);
+    expect(getWorkflowSteps('AA', 'BC 2.5').map((s) => s.label)).toContain('4. Penjaluran');
   });
 
   it('creates exact checklists for AMA Opsi 1 (SKI) and Opsi 2 (Karantina)', () => {

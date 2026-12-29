@@ -15,12 +15,16 @@ import type {
   Shipment,
 } from '../types/exim';
 import {
+  BC25_LANE_OPTIONS,
   COMPANIES,
   COMPANY_BY_CODE,
   type CompanyCode,
   type ProjectOptionCode,
+  buildBc25FromParent,
   canCloseShipment,
   detectCompanyCode,
+  findBc23Parent,
+  findBc25Child,
   getDisplayDocType,
   getOptionSpec,
   getProjectOptionLabel,
@@ -94,6 +98,7 @@ export function ProjectsView({
   const [newDocLabel, setNewDocLabel] = useState('');
   const [newDocCategory, setNewDocCategory] = useState<ChecklistItem['category']>('WAJIB');
   const [newDocRequired, setNewDocRequired] = useState(true);
+  const [billingDrafts, setBillingDrafts] = useState<Record<string, { code?: string; duty?: string }>>({});
 
   // New Project modal state
   const today = getTodayIso();
@@ -329,6 +334,45 @@ export function ProjectsView({
     }
   };
 
+  const handleCreateOrOpenBc25 = async (parent: Shipment) => {
+    const existing = findBc25Child(parent, shipments);
+    if (existing) {
+      setSelectedId(existing.id);
+      setTab(existing.status === 'DONE' ? 'closed' : 'active');
+      onNotify(`Membuka Form BC 2.5 (${existing.projectCode}).`);
+      return;
+    }
+    const child = buildBc25FromParent(parent, getTodayIso(), generateId('shp'));
+    const res = await onUpsertShipment(child);
+    if (!res.id) return;
+    setSelectedId(res.id);
+    setTab('active');
+    onNotify('Form BC 2.5 dibuat dengan dokumen wajib INVPL, SC, ECOO, dan LS.');
+  };
+
+  const handleSetBc25Lane = async (s: Shipment, nextLane: Shipment['lane']) => {
+    if (!s.billingPaid && nextLane !== 'BELUM') {
+      onNotify('Bayar Kode Billing BC 2.5 terlebih dahulu sebelum memilih Penjaluran (SPPB / SPJK / SPJM).');
+      return;
+    }
+    const nextStatus =
+      nextLane === 'HIJAU'
+        ? 'RELEASED'
+        : nextLane === 'KUNING' || nextLane === 'MERAH'
+          ? 'INSPECTION'
+          : s.status;
+    const label = BC25_LANE_OPTIONS.find((o) => o.value === nextLane)?.label ?? nextLane;
+    const res = await onUpsertShipment({
+      ...s,
+      lane: nextLane,
+      status: s.status === 'DONE' ? 'DONE' : nextStatus,
+      sppbNpeDate: nextLane === 'HIJAU' ? s.sppbNpeDate || getTodayIso() : s.sppbNpeDate,
+    });
+    if (res.id) {
+      onNotify(`Penjaluran BC 2.5 ditetapkan: ${label}.`);
+    }
+  };
+
   const handleToggleLartasDi = async (s: Shipment, item: ChecklistItem) => {
     const nextRequired = !item.required;
     const nextChecklist = s.checklist.map((c) =>
@@ -521,12 +565,18 @@ export function ProjectsView({
             {(() => {
               const prog = getChecklistProgress(selected);
               const co = detectCompanyCode(selected);
-              const steps = getWorkflowSteps(co);
+              const isBc25Doc = selected.docType === 'BC 2.5';
+              const steps = getWorkflowSteps(co, selected.docType);
               const activeIdx = steps.findIndex((st) => st.status === selected.status);
               const isClosed = selected.status === 'DONE';
               const etaDays = selected.eta ? daysDiffFromToday(selected.eta) : null;
               const optLbl = getProjectOptionLabel(selected);
               const bc25On = co === 'AA' && isBc25Active(selected);
+              const bc25Child = selected.docType === 'BC 2.3' ? findBc25Child(selected, shipments) : undefined;
+              const bc23Parent = isBc25Doc ? findBc23Parent(selected, shipments) : undefined;
+              const draft = billingDrafts[selected.id] ?? {};
+              const billingCodeVal = draft.code ?? selected.billingCode ?? '';
+              const dutyVal = draft.duty ?? String(selected.estimatedDutyIdr ?? 0);
 
               return (
                 <div className="stack-md">
@@ -537,8 +587,11 @@ export function ProjectsView({
                         <span className="badge badge-neutral mono">{selected.projectCode}</span>
                         <span className="badge badge-blue">{getDisplayDocType(selected)}</span>
                         {optLbl && <span className="badge badge-teal">{optLbl}</span>}
-                        {co === 'AA' && bc25On && <span className="badge badge-amber">BC 2.5 Aktif (LS Wajib)</span>}
-                        <LaneBadge lane={selected.lane} />
+                        {co === 'AA' && selected.docType === 'BC 2.3' && bc25On && (
+                          <span className="badge badge-amber">BC 2.5 Aktif (LS Wajib)</span>
+                        )}
+                        {isBc25Doc && <span className="badge badge-amber">Keluar Barang TPB</span>}
+                        <LaneBadge lane={selected.lane} docType={selected.docType} />
                       </div>
                       <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 2 }}>{selected.projectName}</h2>
                       <div className="text-xs text-secondary">
@@ -547,7 +600,19 @@ export function ProjectsView({
                         {selected.containerNo ? ` • ${selected.containerNo}` : ''}
                       </div>
                     </div>
-                    <div className="row-gap">
+                    <div className="row-gap" style={{ flexWrap: 'wrap' }}>
+                      {bc23Parent && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => {
+                            setSelectedId(bc23Parent.id);
+                            setTab(bc23Parent.status === 'DONE' ? 'closed' : 'active');
+                          }}
+                        >
+                          ← BC 2.3 Asal
+                        </button>
+                      )}
                       <button type="button" className="btn btn-secondary btn-sm" onClick={() => onEditShipment(selected)}>
                         Edit Detail
                       </button>
@@ -595,7 +660,7 @@ export function ProjectsView({
                   <div>
                     <div className="row-between" style={{ marginBottom: 6 }}>
                       <span className="text-xs font-semibold text-secondary" style={{ textTransform: 'uppercase' }}>
-                        Urutan Project (Awal → Closing)
+                        {isBc25Doc ? 'Alur BC 2.5 (Dokumen → Sending PIB → Billing → Penjaluran → Closing)' : 'Urutan Project (Awal → Closing)'}
                       </span>
                       <span className="text-xs text-muted">Klik tahap untuk memperbarui</span>
                     </div>
@@ -613,6 +678,14 @@ export function ProjectsView({
                                 await handleToggleClosing(selected);
                                 return;
                               }
+                              if (
+                                isBc25Doc &&
+                                !selected.billingPaid &&
+                                (st.status === 'INSPECTION' || st.status === 'RELEASED')
+                              ) {
+                                onNotify('Bayar Kode Billing BC 2.5 terlebih dahulu sebelum masuk tahap Penjaluran / Keluar TPB.');
+                                return;
+                              }
                               const res = await onUpsertShipment({ ...selected, status: st.status, closedAt: '' });
                               if (res.id) onNotify(`Tahap diperbarui ke: ${st.label}`);
                             }}
@@ -624,22 +697,187 @@ export function ProjectsView({
                     </div>
                   </div>
 
-                  {/* AA Special BC 2.5 Panel */}
-                  {co === 'AA' && (
-                    <div className="notice notice-teal" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
-                      <div className="text-xs">
-                        <strong>Lanjutan BC 2.5 (PT. Artha Adipersada):</strong>{' '}
-                        {bc25On
-                          ? 'Aktif — dokumen LS (Laporan Surveyor) & kode billing berlaku pada tahap BC 2.5 (nilai pungutan dapat berbeda dari BC 2.3 karena kurs).'
-                          : 'Belum diaktifkan. Aktifkan saat project BC 2.3 lanjut ke BC 2.5 (kode billing & pungutan aktual dihitung di BC 2.5).'}
+                  {/* AA BC 2.3 -> BC 2.5 Panel */}
+                  {co === 'AA' && selected.docType === 'BC 2.3' && (
+                    <div className="notice notice-teal" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                      <div className="text-xs" style={{ flex: 1, minWidth: 220 }}>
+                        <strong>Lanjutan BC 2.5 (Mengeluarkan Barang dari TPB):</strong>{' '}
+                        {bc25Child
+                          ? `Form BC 2.5 sudah dibuat (${bc25Child.projectCode}). Dokumen wajib BC 2.5: INVPL, SC, ECOO, LS.`
+                          : 'Setelah BC 2.3, buat Form BC 2.5 dengan dokumen lampiran INVPL, SC, ECOO, dan LS (serta Kode Billing & Penjaluran SPPB/SPJK/SPJM).'}
                       </div>
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${bc25On ? 'btn-secondary' : 'btn-primary'}`}
-                        onClick={() => handleToggleBc25(selected)}
-                      >
-                        {bc25On ? 'Nonaktifkan BC 2.5' : 'Aktifkan BC 2.5 (LS)'}
-                      </button>
+                      <div className="row-gap" style={{ flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={() => handleCreateOrOpenBc25(selected)}
+                        >
+                          {bc25Child ? 'Buka Form BC 2.5' : 'Buat Form BC 2.5'}
+                        </button>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${bc25On ? 'btn-secondary' : 'btn-teal'}`}
+                          onClick={() => handleToggleBc25(selected)}
+                        >
+                          {bc25On ? 'Nonaktifkan LS' : 'Aktifkan LS'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Dedicated BC 2.5 Billing & Penjaluran Panel */}
+                  {isBc25Doc && (
+                    <div
+                      className="surface"
+                      style={{
+                        padding: 14,
+                        border: '1px solid var(--teal-200, #99f6e4)',
+                        background: 'var(--bg-subtle)',
+                      }}
+                    >
+                      <div className="stack-md">
+                        <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: 13 }}>
+                              Sending PIB BC 2.5 → Kode Billing → Penjaluran
+                            </div>
+                            <div className="text-xs text-muted">
+                              Saat Sending PIB BC 2.5, Kode Billing muncul untuk dibayar. Setelah lunas, pilih Penjaluran: <strong>SPPB</strong>, <strong>SPJK</strong>, atau <strong>SPJM</strong>.
+                            </div>
+                          </div>
+                          <span className={`badge ${selected.billingPaid ? 'badge-green' : 'badge-amber'}`}>
+                            {selected.billingPaid ? 'Billing Lunas (NTPN)' : 'Menunggu Pembayaran Billing'}
+                          </span>
+                        </div>
+
+                        <div className="form-grid-3" style={{ alignItems: 'end' }}>
+                          <div className="field">
+                            <label className="field-label" htmlFor="bc25-billing-code">Kode Billing BC 2.5</label>
+                            <input
+                              id="bc25-billing-code"
+                              className="input mono"
+                              placeholder="82026..."
+                              value={billingCodeVal}
+                              onChange={(e) =>
+                                setBillingDrafts((prev) => ({
+                                  ...prev,
+                                  [selected.id]: { ...prev[selected.id], code: e.target.value },
+                                }))
+                              }
+                            />
+                          </div>
+                          <div className="field">
+                            <label className="field-label" htmlFor="bc25-duty-idr">Pungutan Aktual BC 2.5 (IDR)</label>
+                            <input
+                              id="bc25-duty-idr"
+                              type="number"
+                              min="0"
+                              className="input mono"
+                              value={dutyVal}
+                              onChange={(e) =>
+                                setBillingDrafts((prev) => ({
+                                  ...prev,
+                                  [selected.id]: { ...prev[selected.id], duty: e.target.value },
+                                }))
+                              }
+                            />
+                          </div>
+                          <div className="row-gap" style={{ flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-secondary"
+                              onClick={async () => {
+                                const codeTrim = billingCodeVal.trim();
+                                const nextDuty = Math.max(0, Number(dutyVal) || 0);
+                                const nextStatus =
+                                  !selected.billingPaid && codeTrim && selected.status === 'DRAFT'
+                                    ? 'BILLING'
+                                    : !selected.billingPaid && codeTrim && selected.status === 'SUBMITTED'
+                                      ? 'BILLING'
+                                      : selected.status;
+                                const res = await onUpsertShipment({
+                                  ...selected,
+                                  billingCode: codeTrim,
+                                  estimatedDutyIdr: nextDuty,
+                                  status: nextStatus,
+                                });
+                                if (res.id) {
+                                  onNotify('Kode Billing & pungutan BC 2.5 disimpan.');
+                                }
+                              }}
+                            >
+                              Simpan Billing
+                            </button>
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${selected.billingPaid ? 'btn-secondary' : 'btn-primary'}`}
+                              onClick={async () => {
+                                const nextPaid = !selected.billingPaid;
+                                const codeTrim = billingCodeVal.trim();
+                                const nextDuty = Math.max(0, Number(dutyVal) || 0);
+                                const res = await onUpsertShipment({
+                                  ...selected,
+                                  billingCode: codeTrim,
+                                  estimatedDutyIdr: nextDuty,
+                                  billingPaid: nextPaid,
+                                  lane: nextPaid ? selected.lane : 'BELUM',
+                                  status:
+                                    selected.status === 'DONE'
+                                      ? 'DONE'
+                                      : nextPaid
+                                        ? 'INSPECTION'
+                                        : 'BILLING',
+                                });
+                                if (res.id) {
+                                  onNotify(
+                                    nextPaid
+                                      ? 'Billing BC 2.5 ditandai lunas. Penjaluran (SPPB / SPJK / SPJM) kini aktif.'
+                                      : 'Status Billing BC 2.5 diubah ke Belum Lunas.'
+                                  );
+                                }
+                              }}
+                            >
+                              {selected.billingPaid ? 'Batalkan Lunas' : 'Tandai Billing Lunas'}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 10 }}>
+                          <div className="row-between" style={{ marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
+                            <span className="text-xs font-semibold text-secondary" style={{ textTransform: 'uppercase' }}>
+                              Penjaluran BC 2.5 (Setelah Billing Dibayarkan)
+                            </span>
+                            {!selected.billingPaid && (
+                              <span className="text-xs text-muted">
+                                Terkunci — bayar Kode Billing terlebih dahulu
+                              </span>
+                            )}
+                          </div>
+                          <div className="row-gap" style={{ flexWrap: 'wrap' }}>
+                            {BC25_LANE_OPTIONS.filter((opt) => opt.value !== 'BELUM').map((opt) => {
+                              const active = selected.lane === opt.value;
+                              const activeClass =
+                                opt.value === 'HIJAU'
+                                  ? 'btn-teal'
+                                  : opt.value === 'KUNING'
+                                    ? 'btn-primary'
+                                    : 'btn-danger';
+                              return (
+                                <button
+                                  key={opt.value}
+                                  type="button"
+                                  disabled={!selected.billingPaid}
+                                  title={opt.description}
+                                  className={`btn btn-sm ${active ? activeClass : 'btn-secondary'}`}
+                                  onClick={() => handleSetBc25Lane(selected, opt.value)}
+                                >
+                                  {active ? '✓ ' : ''}{opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   )}
 
@@ -697,7 +935,7 @@ export function ProjectsView({
                       {selected.checklist.map((item) => {
                         const auto = isAutoFilledDoc(item);
                         const isLartasDi = item.id === 'doc-LARTAS_DI' || /lartas\s*di/i.test(item.label);
-                        const isLs = item.id === 'doc-LS';
+                        const isLs = item.id === 'doc-LS' || item.id.startsWith('doc-BC25_');
                         const isInactive = !item.required && (isLs || isLartasDi);
                         return (
                           <div

@@ -169,6 +169,7 @@ export function detectCompanyCode(shipment: Pick<Shipment, 'importerName' | 'doc
 }
 
 export function getDisplayDocType(shipment: Pick<Shipment, 'importerName' | 'docType'>): string {
+  if (shipment.docType === 'BC 2.5') return 'BC 2.5';
   const co = detectCompanyCode(shipment);
   if (co === 'AA') return 'BC 2.3';
   if (co === 'AMA' || co === 'SIM') return 'BC 2.0';
@@ -193,19 +194,31 @@ export function getProjectOptionLabel(shipment: Shipment): string | null {
 }
 
 export function isBc25Active(shipment: Shipment): boolean {
+  if (shipment.docType === 'BC 2.5') return true;
   const ls = shipment.checklist.find((c) => c.id === 'doc-LS' || /\bLS\b/i.test(c.label));
   return Boolean(ls?.required);
 }
 
 export function getWorkflowSteps(
-  companyCode: CompanyCode | null
+  companyCode: CompanyCode | null,
+  docType?: DocType
 ): { status: ShipmentStatus; label: string }[] {
+  if (docType === 'BC 2.5') {
+    return [
+      { status: 'DRAFT', label: '1. Dok. BC 2.5' },
+      { status: 'SUBMITTED', label: '2. Sending PIB' },
+      { status: 'BILLING', label: '3. Bayar Billing' },
+      { status: 'INSPECTION', label: '4. Penjaluran' },
+      { status: 'RELEASED', label: '5. Keluar TPB' },
+      { status: 'DONE', label: '6. Closing' },
+    ];
+  }
   if (companyCode === 'AA') {
     return [
       { status: 'DRAFT', label: '1. Dok. BC 2.3' },
       { status: 'SUBMITTED', label: '2. Submit BC 2.3' },
       { status: 'DOC_COMPLETE', label: '3. Masuk KB/TPB' },
-      { status: 'BILLING', label: '4. BC 2.5 & LS' },
+      { status: 'BILLING', label: '4. Lanjut BC 2.5' },
       { status: 'RELEASED', label: '5. SPPB / Keluar' },
       { status: 'DONE', label: '6. Closing' },
     ];
@@ -222,10 +235,11 @@ export function getWorkflowSteps(
 
 export function getStageShortLabel(shipment: Pick<Shipment, 'importerName' | 'docType' | 'status'>): string {
   const co = detectCompanyCode(shipment);
-  const steps = getWorkflowSteps(co);
+  const steps = getWorkflowSteps(co, shipment.docType);
   const found = steps.find((st) => st.status === shipment.status);
   if (found) return found.label;
-  if (shipment.status === 'INSPECTION') return co === 'AA' ? '4. BC 2.5 & LS' : '4. Pemeriksaan';
+  if (shipment.docType === 'BC 2.5' && shipment.status === 'DOC_COMPLETE') return '1. Dok. BC 2.5';
+  if (shipment.status === 'INSPECTION') return shipment.docType === 'BC 2.5' ? '4. Penjaluran' : co === 'AA' ? '4. Lanjut BC 2.5' : '4. Pemeriksaan';
   return shipment.status;
 }
 
@@ -288,4 +302,84 @@ export function canCloseShipment(
     };
   }
   return { allowed: true };
+}
+
+export const BC25_LANE_OPTIONS: { value: Shipment['lane']; code: string; label: string; description: string }[] = [
+  { value: 'BELUM', code: 'BELUM', label: 'Belum Penjaluran', description: 'Menunggu respon penjaluran' },
+  { value: 'HIJAU', code: 'SPPB', label: 'SPPB', description: 'Surat Persetujuan Pengeluaran Barang (Jalur Hijau)' },
+  { value: 'KUNING', code: 'SPJK', label: 'SPJK', description: 'Surat Pemberitahuan Jalur Kuning' },
+  { value: 'MERAH', code: 'SPJM', label: 'SPJM', description: 'Surat Pemberitahuan Jalur Merah' },
+];
+
+export function getLaneLabelForDoc(lane: Shipment['lane'], docType?: DocType): string {
+  if (docType === 'BC 2.5') {
+    const found = BC25_LANE_OPTIONS.find((opt) => opt.value === lane);
+    if (found) return found.label;
+    if (lane === 'MITA_AEO') return 'MITA / AEO';
+  }
+  const defaults: Record<Shipment['lane'], string> = {
+    BELUM: 'Belum Tetap',
+    HIJAU: 'Jalur Hijau',
+    KUNING: 'Jalur Kuning',
+    MERAH: 'Jalur Merah',
+    MITA_AEO: 'MITA / AEO',
+  };
+  return defaults[lane] ?? lane;
+}
+
+export function buildBc25Checklist(): ChecklistItem[] {
+  return [
+    { id: 'doc-BC25_INVPL', label: 'INVPL (Invoice & Packing List)', category: 'WAJIB', required: true, checked: false, note: 'Dokumen BC 2.5' },
+    { id: 'doc-BC25_SC', label: 'SC', category: 'KEPABEANAN', required: true, checked: false, note: 'Dokumen BC 2.5' },
+    { id: 'doc-BC25_ECOO', label: 'ECOO (e-COO / SKA)', category: 'SKA_FTA', required: true, checked: false, note: 'Dokumen BC 2.5' },
+    { id: 'doc-BC25_LS', label: 'LS (Laporan Surveyor)', category: 'LARTAS', required: true, checked: false, note: 'Dokumen BC 2.5' },
+  ];
+}
+
+export function buildBc25FromParent(parent: Shipment, todayIso: string, newId: string): Shipment {
+  const baseCode = (parent.projectCode || 'AA').replace(/-BC25$/i, '');
+  const refNote = `Lanjutan BC 2.5 dari BC 2.3 (${baseCode}${parent.noAju ? ` • Aju: ${parent.noAju}` : ''}).`;
+  return {
+    ...parent,
+    id: newId,
+    projectCode: `${baseCode}-BC25`,
+    projectName: parent.projectName.includes('BC 2.5')
+      ? parent.projectName
+      : `${parent.projectName} — BC 2.5 (Keluar TPB)`,
+    closedAt: '',
+    docType: 'BC 2.5',
+    noAju: `000025-000000-${todayIso.replace(/-/g, '')}-${String(Math.floor(100000 + Math.random() * 899999))}`,
+    nopen: '',
+    nopenDate: '',
+    estimatedDutyIdr: 0,
+    billingCode: '',
+    billingPaid: false,
+    sppbNpeDate: '',
+    lane: 'BELUM',
+    status: 'DRAFT',
+    notes: refNote,
+    checklist: buildBc25Checklist(),
+    createdAt: todayIso,
+    updatedAt: todayIso,
+  };
+}
+
+export function findBc25Child(parent: Shipment, allShipments: Shipment[]): Shipment | undefined {
+  const baseCode = (parent.projectCode || '').replace(/-BC25$/i, '');
+  if (!baseCode) return undefined;
+  const expectedCode = `${baseCode}-BC25`.toLowerCase();
+  return allShipments.find(
+    (s) =>
+      s.docType === 'BC 2.5' &&
+      ((s.projectCode || '').toLowerCase() === expectedCode ||
+        (s.notes || '').includes(`(${baseCode}`))
+  );
+}
+
+export function findBc23Parent(bc25: Shipment, allShipments: Shipment[]): Shipment | undefined {
+  const baseCode = (bc25.projectCode || '').replace(/-BC25$/i, '');
+  if (!baseCode || baseCode === bc25.projectCode) return undefined;
+  return allShipments.find(
+    (s) => s.docType === 'BC 2.3' && (s.projectCode || '').toLowerCase() === baseCode.toLowerCase()
+  );
 }

@@ -343,8 +343,12 @@ export default function App() {
           if (res.id) notify('Status project diperbarui.');
         }}
         onUpdateLane={async (s, lane) => {
+          if (s.docType === 'BC 2.5' && !s.billingPaid && lane !== 'BELUM') {
+            notify('Bayar Kode Billing BC 2.5 terlebih dahulu sebelum menetapkan Penjaluran (SPPB / SPJK / SPJM).');
+            return;
+          }
           const res = await store.upsertShipment({ ...s, lane });
-          if (res.id) notify('Jalur kepabeanan diperbarui.');
+          if (res.id) notify(s.docType === 'BC 2.5' ? 'Penjaluran BC 2.5 diperbarui.' : 'Jalur kepabeanan diperbarui.');
         }}
         onTogglePaid={async (s) => {
           const nextPaid = !s.billingPaid;

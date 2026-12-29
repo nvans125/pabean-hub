@@ -14,6 +14,8 @@ import type {
 import { LANE_LABEL, SHIPMENT_STATUS_LABEL, SHIPMENT_STATUS_ORDER } from '../types/exim';
 import { CHECKLIST_TEMPLATES, instantiateChecklist } from '../data/seedData';
 import {
+  BC25_LANE_OPTIONS,
+  buildBc25Checklist,
   canCloseShipment,
   hasCheckedInvoiceInterchange,
   upsertInvoiceInterchangeItem,
@@ -102,10 +104,14 @@ export function ShipmentFormModal({
       setSaveError('Importir/Eksportir dan Uraian Komoditas wajib diisi.');
       return;
     }
-    const baseChecklist = initial?.checklist ?? instantiateChecklist(templateId, 0);
+    const baseChecklist = initial?.checklist ?? (isBc25 ? buildBc25Checklist() : instantiateChecklist(templateId, 0));
     const nextChecklist = isBc23
       ? upsertInvoiceInterchangeItem(baseChecklist, hasInvoiceInterchange)
       : baseChecklist;
+    if (isBc25 && !billingPaid && lane !== 'BELUM') {
+      setSaveError('Bayar Kode Billing BC 2.5 terlebih dahulu sebelum menetapkan Penjaluran (SPPB / SPJK / SPJM).');
+      return;
+    }
     if (status === 'DONE') {
       const closeCheck = canCloseShipment({ docType, checklist: nextChecklist });
       if (!closeCheck.allowed) {
@@ -382,17 +388,31 @@ export function ShipmentFormModal({
               </select>
             </div>
             <div className="field">
-              <label className="field-label" htmlFor="shp-lane">Jalur</label>
+              <label className="field-label" htmlFor="shp-lane">
+                {isBc25 ? 'Penjaluran BC 2.5' : 'Jalur'}
+              </label>
               <select
                 id="shp-lane"
                 className="select"
                 value={lane}
+                disabled={isBc25 && !billingPaid}
                 onChange={(e) => setLane(e.target.value as CustomsLane)}
               >
-                {(Object.keys(LANE_LABEL) as CustomsLane[]).map((l) => (
-                  <option key={l} value={l}>{LANE_LABEL[l]}</option>
-                ))}
+                {isBc25
+                  ? BC25_LANE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.value === 'BELUM' ? opt.label : `${opt.label} (${opt.description})`}
+                      </option>
+                    ))
+                  : (Object.keys(LANE_LABEL) as CustomsLane[]).map((l) => (
+                      <option key={l} value={l}>{LANE_LABEL[l]}</option>
+                    ))}
               </select>
+              {isBc25 && !billingPaid && (
+                <span className="text-xs text-muted" style={{ marginTop: 2 }}>
+                  Tandai Billing sudah dibayar untuk membuka SPPB / SPJK / SPJM.
+                </span>
+              )}
             </div>
             {!isBc23 && (
               <div className="field">
@@ -588,6 +608,14 @@ export function ShipmentFormModal({
             </div>
           )}
 
+          {isBc25 && (
+            <div className="notice notice-teal">
+              <span className="text-xs">
+                <strong>Alur BC 2.5 (Keluar Barang dari TPB):</strong> Lampirkan dokumen wajib (<strong>INVPL, SC, ECOO, LS</strong>) → <strong>Sending PIB BC 2.5</strong> → muncul <strong>Kode Billing</strong> yang harus dibayarkan → setelah dibayar terbuka <strong>Penjaluran (SPPB / SPJK / SPJM)</strong>.
+              </span>
+            </div>
+          )}
+
           <div className="row-between">
             {!isBc23 ? (
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.83rem', cursor: 'pointer' }}>
@@ -596,9 +624,15 @@ export function ShipmentFormModal({
                   className="check-box"
                   style={{ marginTop: 0 }}
                   checked={billingPaid}
-                  onChange={(e) => setBillingPaid(e.target.checked)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setBillingPaid(checked);
+                    if (isBc25 && !checked && lane !== 'BELUM') {
+                      setLane('BELUM');
+                    }
+                  }}
                 />
-                Billing sudah dibayar / NTPN terbit
+                {isBc25 ? 'Billing BC 2.5 sudah dibayar / NTPN terbit (buka Penjaluran)' : 'Billing sudah dibayar / NTPN terbit'}
               </label>
             ) : (
               <span />

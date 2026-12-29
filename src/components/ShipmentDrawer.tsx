@@ -90,7 +90,7 @@ export function ShipmentDrawer({
                 <span className="badge badge-slate mono">{shipment.projectCode}</span>
               )}
               <span className="badge badge-teal">{shipment.docType}</span>
-              <LaneBadge lane={shipment.lane} />
+              <LaneBadge lane={shipment.lane} docType={shipment.docType} />
               <FreeTimeBadge freeTime={ft} />
             </div>
             <h2 className="surface-title" style={{ fontSize: '1.1rem' }}>
@@ -143,20 +143,35 @@ export function ShipmentDrawer({
           <div className={shipment.docType === 'BC 2.3' ? '' : 'form-grid-2'}>
             <div className="field">
               <label className="field-label" htmlFor="drawer-lane-select">
-                Penetapan Jalur
+                {shipment.docType === 'BC 2.5' ? 'Penjaluran BC 2.5 (SPPB / SPJK / SPJM)' : 'Penetapan Jalur'}
               </label>
               <select
                 id="drawer-lane-select"
                 className="select select-sm"
                 value={shipment.lane}
+                disabled={shipment.docType === 'BC 2.5' && !shipment.billingPaid}
                 onChange={(e) => onUpdateLane(shipment, e.target.value as CustomsLane)}
               >
-                {(Object.keys(LANE_LABEL) as CustomsLane[]).map((lane) => (
-                  <option key={lane} value={lane}>
-                    {LANE_LABEL[lane]}
-                  </option>
-                ))}
+                {shipment.docType === 'BC 2.5' ? (
+                  <>
+                    <option value="BELUM">Belum Penjaluran</option>
+                    <option value="HIJAU">SPPB (Jalur Hijau)</option>
+                    <option value="KUNING">SPJK (Jalur Kuning)</option>
+                    <option value="MERAH">SPJM (Jalur Merah)</option>
+                  </>
+                ) : (
+                  (Object.keys(LANE_LABEL) as CustomsLane[]).map((lane) => (
+                    <option key={lane} value={lane}>
+                      {LANE_LABEL[lane]}
+                    </option>
+                  ))
+                )}
               </select>
+              {shipment.docType === 'BC 2.5' && !shipment.billingPaid && (
+                <span className="text-xs text-muted" style={{ marginTop: 2 }}>
+                  Bayar Kode Billing terlebih dahulu untuk membuka Penjaluran.
+                </span>
+              )}
             </div>
             {shipment.docType !== 'BC 2.3' && (
               <div className="field">
