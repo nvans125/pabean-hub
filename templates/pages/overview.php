@@ -52,7 +52,7 @@ $maxLaneTotal = max(1, count($shipments));
     </div>
     <div class="page-actions">
       <a href="<?= e(page_url('calculator')) ?>" class="btn btn-secondary" style="text-decoration:none">Hitung Bea Masuk</a>
-      <a id="btn-overview-new-shipment" href="<?= e(page_url('overview', ['new_shipment' => 1])) ?>" class="btn btn-primary" style="text-decoration:none">+ Tambah Shipment</a>
+      <a id="btn-overview-new-shipment" href="<?= e(page_url('projects')) ?>" class="btn btn-primary" style="text-decoration:none">Tracking Project →</a>
     </div>
   </div>
 
@@ -88,14 +88,14 @@ $maxLaneTotal = max(1, count($shipments));
   <div class="grid-overview">
     <section class="surface">
       <div class="surface-header">
-        <h2 class="surface-title">Shipment Aktif Terbaru</h2>
-        <a href="<?= e(page_url('shipments')) ?>" class="btn btn-ghost btn-sm" style="text-decoration:none">Lihat semua →</a>
+        <h2 class="surface-title">Project &amp; Shipment Aktif</h2>
+        <a href="<?= e(page_url('projects')) ?>" class="btn btn-ghost btn-sm" style="text-decoration:none">Buka Tracking Project →</a>
       </div>
       <div class="table-wrap">
         <table class="table">
           <thead>
             <tr>
-              <th>Importir &amp; Komoditas</th>
+              <th>Project &amp; Importir</th>
               <th>Kontainer / B/L</th>
               <th>Jalur &amp; Status</th>
               <th class="num">Free Time</th>
@@ -108,8 +108,8 @@ $maxLaneTotal = max(1, count($shipments));
               <?php foreach (array_slice($activeShipments, 0, 6) as $s): ?>
                 <tr class="clickable-row" data-href="<?= e(page_url('overview', ['detail' => $s['id']])) ?>">
                   <td style="max-width:230px">
-                    <div class="font-semibold truncate"><?= e($s['importer_name']) ?></div>
-                    <div class="text-xs text-muted truncate"><?= e($s['doc_type']) ?> • <?= e($s['commodity']) ?></div>
+                    <div class="font-semibold truncate"><?= e(($s['project_name'] ?? '') !== '' ? $s['project_name'] : $s['importer_name']) ?></div>
+                    <div class="text-xs text-muted truncate"><?= e($s['importer_name']) ?> • <?= e($s['doc_type']) ?></div>
                   </td>
                   <td style="white-space:nowrap">
                     <div class="mono text-xs font-semibold"><?= e($s['container_no'] ?: '—') ?></div>

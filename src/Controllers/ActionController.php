@@ -60,28 +60,57 @@ final class ActionController
                 }
                 $billingPaid = !empty($_POST['billing_paid']);
                 $this->repo->updateShipmentField($id, $status, $lane, $billingPaid);
-                flash_set('Status shipment diperbarui.');
-                redirect(page_url($returnPage, ['detail' => $id]));
+                flash_set($status === 'DONE' ? 'Project ditandai Closing / Selesai.' : 'Status project / shipment diperbarui.');
+                $params = $returnPage === 'projects' ? ['selected' => $id] : ['detail' => $id];
+                redirect(page_url($returnPage, $params));
+                break;
+            case 'toggle_closing':
+                $id = get_str($_POST, 'id');
+                $close = get_str($_POST, 'close', '1') === '1';
+                $this->repo->setProjectClosing($id, $close);
+                flash_set($close ? 'Project berhasil ditutup (Closing / Selesai).' : 'Project dibuka kembali ke status berjalan.');
+                $params = $returnPage === 'projects' ? ['selected' => $id, 'tab' => $close ? 'closed' : 'active'] : ['detail' => $id];
+                redirect(page_url($returnPage, $params));
                 break;
             case 'delete_shipment':
                 $this->repo->deleteShipment(get_str($_POST, 'id'));
-                flash_set('Shipment berhasil dihapus.');
+                flash_set('Project / shipment berhasil dihapus.');
                 redirect(page_url($returnPage));
                 break;
             case 'toggle_checklist':
-                $this->repo->toggleChecklistItem(get_str($_POST, 'item_id'));
+                $updated = $this->repo->toggleChecklistItem(get_str($_POST, 'item_id'));
                 $detailId = get_str($_POST, 'detail_id');
-                $params = $returnPage === 'checklist' ? ['selected' => $detailId] : ['detail' => $detailId];
+                if ($this->isJsonRequest()) {
+                    header('Content-Type: application/json; charset=UTF-8');
+                    $sid = (string) ($updated['shipment_id'] ?? $detailId);
+                    $prog = $sid !== '' ? $this->repo->getChecklistProgressForShipment($sid) : null;
+                    echo json_encode([
+                        'ok' => $updated !== null,
+                        'checked' => !empty($updated['checked']),
+                        'progress' => $prog,
+                    ]);
+                    exit;
+                }
+                $params = in_array($returnPage, ['checklist', 'projects'], true) ? ['selected' => $detailId] : ['detail' => $detailId];
                 redirect(page_url($returnPage, $params));
                 break;
             case 'add_checklist_item':
                 $shipmentId = get_str($_POST, 'shipment_id');
                 $label = get_str($_POST, 'label');
+                $category = get_str($_POST, 'category', 'WAJIB');
                 if ($shipmentId !== '' && $label !== '') {
-                    $this->repo->addChecklistItem($shipmentId, $label, !empty($_POST['required']));
-                    flash_set('Item checklist ditambahkan.');
+                    $this->repo->addChecklistItem($shipmentId, $label, !empty($_POST['required']), $category);
+                    flash_set('Dokumen PIB ditambahkan ke checklist.');
                 }
-                redirect(page_url($returnPage, ['detail' => $shipmentId]));
+                $params = in_array($returnPage, ['checklist', 'projects'], true) ? ['selected' => $shipmentId] : ['detail' => $shipmentId];
+                redirect(page_url($returnPage, $params));
+                break;
+            case 'delete_checklist_item':
+                $sid = $this->repo->deleteChecklistItem(get_str($_POST, 'item_id'));
+                $detailId = $sid ?: get_str($_POST, 'detail_id');
+                flash_set('Item checklist dihapus.');
+                $params = in_array($returnPage, ['checklist', 'projects'], true) ? ['selected' => $detailId] : ['detail' => $detailId];
+                redirect(page_url($returnPage, $params));
                 break;
             case 'save_partner':
                 $name = get_str($_POST, 'name');
@@ -186,12 +215,26 @@ final class ActionController
         }
     }
 
+    private function isJsonRequest(): bool
+    {
+        $accept = $_SERVER['HTTP_ACCEPT'] ?? '';
+        $xhr = $_SERVER['HTTP_X_REQUESTED_WITH'] ?? '';
+        return str_contains($accept, 'application/json') || strtolower($xhr) === 'xmlhttprequest';
+    }
+
     private function saveShipment(string $returnPage): void
     {
+        $projectName = get_str($_POST, 'project_name');
         $importer = get_str($_POST, 'importer_name');
         $commodity = get_str($_POST, 'commodity');
+        if ($commodity === '' && $projectName !== '') {
+            $commodity = $projectName;
+        }
+        if ($importer === '' && $projectName !== '') {
+            $importer = 'Internal / Importir';
+        }
         if ($importer === '' || $commodity === '') {
-            flash_set('Importir/Eksportir dan Komoditas wajib diisi.', 'error');
+            flash_set('Nama Project atau Importir/Eksportir wajib diisi.', 'error');
             redirect(page_url($returnPage));
         }
 
@@ -200,6 +243,10 @@ final class ActionController
 
         $savedId = $this->repo->saveShipment([
             'id' => get_str($_POST, 'id'),
+            'project_code' => get_str($_POST, 'project_code'),
+            'project_name' => $projectName !== '' ? $projectName : $commodity,
+            'target_closing_date' => get_str($_POST, 'target_closing_date'),
+            'closed_at' => get_str($_POST, 'closed_at'),
             'direction' => get_str($_POST, 'direction', 'import') === 'export' ? 'export' : 'import',
             'doc_type' => get_str($_POST, 'doc_type', 'PIB 2.0'),
             'no_aju' => get_str($_POST, 'no_aju'),
@@ -234,8 +281,9 @@ final class ActionController
             'notes' => get_str($_POST, 'notes'),
         ], get_str($_POST, 'template_id'));
 
-        flash_set(get_str($_POST, 'id') !== '' ? 'Perubahan shipment disimpan.' : 'Shipment baru ditambahkan.');
-        redirect(page_url($returnPage, ['detail' => $savedId]));
+        flash_set(get_str($_POST, 'id') !== '' ? 'Perubahan project / shipment disimpan.' : 'Project baru ditambahkan lengkap dengan checklist dokumen PIB.');
+        $params = $returnPage === 'projects' ? ['selected' => $savedId] : ['detail' => $savedId];
+        redirect(page_url($returnPage, $params));
     }
 
     private function saveCalculation(): void

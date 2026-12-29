@@ -30,6 +30,7 @@ $filtered = array_values(array_filter($shipments, static function (array $s) use
     }
     if ($q !== '') {
         $hay = strtolower(implode(' ', [
+            $s['project_name'] ?? '', $s['project_code'] ?? '',
             $s['no_aju'], $s['nopen'], $s['bl_awb'], $s['container_no'],
             $s['importer_name'], $s['counterparty_name'], $s['commodity'],
             $s['hs_code'], $s['pol'], $s['pod'], $s['pic'],
@@ -66,7 +67,7 @@ $filtered = array_values(array_filter($shipments, static function (array $s) use
         <input type="hidden" name="tab" value="<?= e($tab) ?>">
         <div class="toolbar-search">
           <span class="toolbar-search-icon" aria-hidden="true">⌕</span>
-          <input id="shipments-search-input" name="q" class="input input-sm" placeholder="Cari No. Aju, B/L, Kontainer, HS..." value="<?= e($q) ?>">
+          <input id="shipments-search-input" name="q" class="input input-sm" placeholder="Cari Project, No. Aju, B/L, Kontainer..." value="<?= e($q) ?>">
         </div>
         <select name="lane" class="select select-sm" style="width:auto;min-width:140px" onchange="this.form.submit()">
           <option value="ALL">Semua Jalur</option>
@@ -82,7 +83,7 @@ $filtered = array_values(array_filter($shipments, static function (array $s) use
       <table class="table">
         <thead>
           <tr>
-            <th>Dok / Importir</th>
+            <th>Project / Importir</th>
             <th>Kontainer &amp; B/L</th>
             <th>Rute</th>
             <th class="num">CIF / Pungutan</th>
@@ -105,9 +106,9 @@ $filtered = array_values(array_filter($shipments, static function (array $s) use
                 <td style="max-width:235px">
                   <div style="display:flex;align-items:center;gap:6px;margin-bottom:2px;min-width:0">
                     <span class="badge badge-slate" style="font-size:.65rem;padding:1px 6px;flex-shrink:0"><?= e($s['doc_type']) ?></span>
-                    <span class="font-semibold truncate"><?= e($s['importer_name']) ?></span>
+                    <span class="font-semibold truncate"><?= e(($s['project_name'] ?? '') !== '' ? $s['project_name'] : $s['importer_name']) ?></span>
                   </div>
-                  <div class="text-xs text-muted truncate"><?= e($s['commodity']) ?></div>
+                  <div class="text-xs text-muted truncate"><?= e($s['importer_name']) ?></div>
                 </td>
                 <td style="white-space:nowrap">
                   <div class="mono text-xs font-semibold"><?= e($s['container_no'] ?: '—') ?> · <span class="text-muted"><?= e($s['container_size']) ?></span></div>

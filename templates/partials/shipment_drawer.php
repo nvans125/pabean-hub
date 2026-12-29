@@ -19,14 +19,18 @@ $waMissingText = WhatsApp::missingDocs($ds, $checklist);
     <div class="modal-header">
       <div style="min-width:0">
         <div class="row-gap" style="margin-bottom:4px">
+          <?php if (!empty($ds['project_code'])): ?><span class="badge badge-slate mono"><?= e($ds['project_code']) ?></span><?php endif; ?>
           <span class="badge badge-teal"><?= e($ds['doc_type']) ?></span>
           <?= lane_badge($ds['lane']) ?>
           <?= free_time_badge($ds) ?>
         </div>
-        <h2 class="surface-title" style="font-size:1.1rem"><?= e($ds['importer_name']) ?></h2>
-        <p class="text-xs text-muted truncate"><?= e($ds['commodity']) ?></p>
+        <h2 class="surface-title" style="font-size:1.1rem"><?= e(($ds['project_name'] ?? '') !== '' ? $ds['project_name'] : $ds['importer_name']) ?></h2>
+        <p class="text-xs text-muted truncate"><?= e($ds['importer_name']) ?> • <?= e($ds['commodity']) ?></p>
       </div>
-      <a href="<?= e(page_url($page)) ?>" class="btn btn-ghost btn-icon" style="text-decoration:none" aria-label="Tutup detail">✕</a>
+      <div class="row-gap" style="flex-shrink:0">
+        <a href="<?= e(page_url('projects', ['selected' => $ds['id']])) ?>" class="btn btn-secondary btn-sm" style="text-decoration:none">Buka Project</a>
+        <a href="<?= e(page_url($page)) ?>" class="btn btn-ghost btn-icon" style="text-decoration:none" aria-label="Tutup detail">✕</a>
+      </div>
     </div>
 
     <div class="modal-body stack-lg">

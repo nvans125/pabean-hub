@@ -469,4 +469,99 @@
     });
     modal.style.display = 'flex';
   });
+
+  // Instant AJAX toggle for PIB document checklist checkboxes (persists to SQLite via CSRF-protected POST)
+  document.addEventListener('change', async (event) => {
+    const checkbox = event.target.closest('.js-checklist-checkbox');
+    if (!checkbox) return;
+    const form = checkbox.closest('.js-ajax-checklist-form');
+    if (!form) return;
+
+    const formData = new FormData(form);
+    const labelSpan = form.querySelector('.js-checklist-text');
+    const reqBadge = form.querySelector('.js-req-badge');
+    const card = document.getElementById('project-checklist-card');
+    const shipmentId = card?.getAttribute('data-shipment-id') || '';
+
+    checkbox.disabled = true;
+    try {
+      const res = await fetch(form.getAttribute('action') || '/', {
+        method: 'POST',
+        body: formData,
+        headers: {
+          Accept: 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      if (!data.ok) throw new Error('Gagal menyimpan');
+
+      const isChecked = !!data.checked;
+      checkbox.checked = isChecked;
+      if (labelSpan) {
+        labelSpan.style.textDecoration = isChecked ? 'line-through' : 'none';
+        labelSpan.style.color = isChecked ? 'var(--text-muted)' : 'var(--text-primary)';
+        labelSpan.style.fontWeight = isChecked ? '400' : '500';
+      }
+      if (reqBadge) {
+        const isReq = reqBadge.getAttribute('data-required') === '1';
+        if (isChecked) {
+          reqBadge.style.display = 'inline-flex';
+          reqBadge.textContent = 'Ada';
+          reqBadge.classList.remove('badge-red', 'badge-slate');
+          reqBadge.classList.add('badge-green');
+        } else if (isReq) {
+          reqBadge.style.display = 'inline-flex';
+          reqBadge.textContent = 'Wajib';
+          reqBadge.classList.remove('badge-green', 'badge-slate');
+          reqBadge.classList.add('badge-red');
+        } else {
+          reqBadge.style.display = 'none';
+          reqBadge.textContent = '';
+          reqBadge.classList.remove('badge-green', 'badge-red');
+        }
+      }
+
+      if (data.progress) {
+        const { done, total, pct, missing_required: missingReq } = data.progress;
+        const counter = document.getElementById('active-doc-counter');
+        const hint = document.getElementById('active-doc-hint');
+        const bar = document.getElementById('active-doc-bar');
+        if (counter) {
+          counter.textContent = `${done}/${total} (${pct}%)`;
+          counter.classList.remove('badge-green', 'badge-amber', 'badge-teal');
+          counter.classList.add(pct === 100 ? 'badge-green' : missingReq > 0 ? 'badge-amber' : 'badge-teal');
+        }
+        if (hint) {
+          hint.textContent = missingReq > 0
+            ? `${missingReq} dokumen wajib belum dicentang. Centang langsung jika dokumen sudah ada.`
+            : 'Semua dokumen wajib sudah lengkap! Centang langsung jika dokumen sudah ada.';
+        }
+        if (bar) {
+          bar.style.width = `${pct}%`;
+          bar.classList.toggle('green', pct === 100);
+        }
+        if (shipmentId) {
+          const listBadge = document.querySelector(`[data-list-badge="${shipmentId}"]`);
+          const listBar = document.querySelector(`[data-list-bar="${shipmentId}"]`);
+          if (listBadge) {
+            listBadge.textContent = `${done}/${total} dok`;
+            listBadge.classList.remove('badge-teal', 'badge-amber');
+            listBadge.classList.add(missingReq === 0 ? 'badge-teal' : 'badge-amber');
+          }
+          if (listBar) {
+            listBar.style.width = `${pct}%`;
+            listBar.classList.toggle('green', pct === 100);
+          }
+        }
+      }
+      showToast(isChecked ? 'Dokumen ditandai sudah ada.' : 'Centang dokumen dibatalkan.');
+    } catch {
+      checkbox.checked = !checkbox.checked;
+      showToast('Gagal menyimpan status dokumen.');
+    } finally {
+      checkbox.disabled = false;
+    }
+  });
 })();

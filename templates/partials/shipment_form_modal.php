@@ -18,11 +18,26 @@ $defaultAju = '000020-000000-' . str_replace('-', '', $today) . '-000' . random_
     <input type="hidden" name="id" value="<?= e($s['id'] ?? '') ?>">
 
     <div class="modal-header">
-      <h2 class="surface-title" style="font-size:1.05rem"><?= $isEdit ? 'Edit Shipment (' . e($s['doc_type']) . ')' : 'Tambah Shipment PIB / PEB Baru' ?></h2>
-      <a href="<?= e(page_url($page, $isEdit ? ['detail' => $s['id']] : [])) ?>" class="btn btn-ghost btn-icon" style="text-decoration:none" aria-label="Tutup">✕</a>
+      <h2 class="surface-title" style="font-size:1.05rem"><?= $isEdit ? 'Edit Project / ' . e($s['doc_type']) : 'Tambah Project / Shipment Baru' ?></h2>
+      <a href="<?= e(page_url($page, $isEdit ? ($page === 'projects' ? ['selected' => $s['id']] : ['detail' => $s['id']]) : [])) ?>" class="btn btn-ghost btn-icon" style="text-decoration:none" aria-label="Tutup">✕</a>
     </div>
 
     <div class="modal-body stack-md">
+      <div class="form-grid-4">
+        <div class="field" style="grid-column:span 2">
+          <label class="field-label" for="shp-prj-name">Nama Project *</label>
+          <input id="shp-prj-name" name="project_name" class="input" required placeholder="mis. Impor Mesin CNC Cikarang Batch 2" value="<?= e($s['project_name'] ?? '') ?>">
+        </div>
+        <div class="field">
+          <label class="field-label" for="shp-prj-code">Kode Project</label>
+          <input id="shp-prj-code" name="project_code" class="input mono" placeholder="Otomatis" value="<?= e($s['project_code'] ?? '') ?>">
+        </div>
+        <div class="field">
+          <label class="field-label" for="shp-target-close">Target Closing</label>
+          <input id="shp-target-close" name="target_closing_date" type="date" class="input" value="<?= e($s['target_closing_date'] ?? '') ?>">
+        </div>
+      </div>
+
       <div class="form-grid-3">
         <div class="field">
           <label class="field-label" for="shp-dir">Arah</label>
@@ -178,7 +193,7 @@ $defaultAju = '000020-000000-' . str_replace('-', '', $today) . '-000' . random_
     </div>
 
     <div class="modal-footer">
-      <a href="<?= e(page_url($page, $isEdit ? ['detail' => $s['id']] : [])) ?>" class="btn btn-secondary" style="text-decoration:none">Batal</a>
+      <a href="<?= e(page_url($page, $isEdit ? ($page === 'projects' ? ['selected' => $s['id']] : ['detail' => $s['id']]) : [])) ?>" class="btn btn-secondary" style="text-decoration:none">Batal</a>
       <button id="btn-save-shipment" type="submit" class="btn btn-primary"><?= $isEdit ? 'Simpan Perubahan' : 'Simpan Shipment' ?></button>
     </div>
   </form>

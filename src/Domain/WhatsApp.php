@@ -14,6 +14,7 @@ final class WhatsApp
 
         $lines = [
             "*UPDATE STATUS {$s['doc_type']} — {$s['importer_name']}*",
+            !empty($s['project_name']) ? 'Project: *' . $s['project_name'] . '*' . (!empty($s['project_code']) ? " ({$s['project_code']})" : '') : '',
             'No. Aju: ' . (($s['no_aju'] ?? '') ?: '-'),
             'B/L / AWB: ' . (($s['bl_awb'] ?? '') ?: '-'),
             "Kontainer: " . (($s['container_no'] ?? '') ?: '-') . " ({$s['container_size']})",
@@ -22,6 +23,7 @@ final class WhatsApp
             "Status: *{$status}*",
             "Jalur: {$lane}",
         ];
+        $lines = array_values(array_filter($lines, static fn (string $l): bool => $l !== ''));
         if (!empty($s['nopen'])) {
             $lines[] = 'Nopen: ' . $s['nopen'] . ' (' . Format::dateId($s['nopen_date'] ?? '') . ')';
         }
@@ -51,11 +53,14 @@ final class WhatsApp
             "Halo Tim *{$s['importer_name']}*,",
             '',
             "Mohon bantuan kelengkapan dokumen untuk pengajuan *{$s['doc_type']}* berikut:",
-            '• B/L / AWB: ' . (($s['bl_awb'] ?? '') ?: '-'),
-            '• Kontainer: ' . (($s['container_no'] ?? '') ?: '-') . " ({$s['container_size']})",
-            '• ETA: ' . Format::dateId($s['eta'] ?? ''),
-            '',
         ];
+        if (!empty($s['project_name'])) {
+            $lines[] = '• Project: *' . $s['project_name'] . '*';
+        }
+        $lines[] = '• B/L / AWB: ' . (($s['bl_awb'] ?? '') ?: '-');
+        $lines[] = '• Kontainer: ' . (($s['container_no'] ?? '') ?: '-') . " ({$s['container_size']})";
+        $lines[] = '• ETA: ' . Format::dateId($s['eta'] ?? '');
+        $lines[] = '';
         if ($missing === []) {
             $lines[] = 'Seluruh dokumen pada checklist sudah lengkap. Terima kasih!';
         } else {

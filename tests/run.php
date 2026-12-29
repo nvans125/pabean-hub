@@ -84,6 +84,9 @@ $seeded = $repo->getShipments();
 assertEq(count($seeded), 6, 'SQLite auto-seeds 6 shipments');
 
 $newId = $repo->saveShipment([
+    'project_name' => 'Impor Mesin Uji Bekasi',
+    'project_code' => '',
+    'target_closing_date' => '2027-01-10',
     'direction' => 'import', 'doc_type' => 'PIB 2.0', 'no_aju' => '000020-TEST-001',
     'nopen' => '', 'nopen_date' => '', 'bl_awb' => 'TESTBL001', 'bl_date' => '2026-12-28',
     'container_no' => 'mscu1234567', 'container_size' => '40HC', 'mode' => 'SEA_FCL',
@@ -97,14 +100,34 @@ $newId = $repo->saveShipment([
 ], 'tpl-bc20-umum');
 
 $fetched = $repo->getShipment($newId);
+assertEq($fetched['project_name'], 'Impor Mesin Uji Bekasi', 'Project name saved cleanly');
+assertEq(str_starts_with($fetched['project_code'], 'PRJ-'), true, 'Project code auto-generated');
 assertEq($fetched['container_no'], 'MSCU1234567', 'Container uppercased on save');
-assertEq(count($fetched['checklist']), 10, 'Template checklist auto-created');
+assertEq(count($fetched['checklist']), 12, 'PIB BC 2.0 checklist auto-created (12 items)');
+
+$firstItemId = $fetched['checklist'][0]['id'];
+$toggled = $repo->toggleChecklistItem($firstItemId);
+assertEq((int) $toggled['checked'], 1, 'Checklist item toggled to checked');
+
+$addedItemId = $repo->addChecklistItem($newId, 'SKI BPOM Khusus', true, 'LARTAS');
+assertEq(count($repo->getShipment($newId)['checklist']), 13, 'Custom PIB document added');
+$repo->deleteChecklistItem($addedItemId);
+assertEq(count($repo->getShipment($newId)['checklist']), 12, 'Checklist item deleted cleanly');
+
+$repo->setProjectClosing($newId, true);
+$closed = $repo->getShipment($newId);
+assertEq($closed['status'], 'DONE', 'Project marked Closing / Selesai');
+assertEq($closed['closed_at'] !== '', true, 'Project closed_at date stamped');
+
+$repo->setProjectClosing($newId, false);
+assertEq($repo->getShipment($newId)['closed_at'], '', 'Project reopened clears closed_at');
 
 $repo->deleteShipment($newId);
 assertEq($repo->getShipment($newId), null, 'Shipment deleted cleanly');
 
 $csv = Format::buildShipmentsCsv($seeded);
 assertEq(str_starts_with($csv, "\xEF\xBB\xBF"), true, 'CSV starts with UTF-8 BOM');
+assertEq(str_contains($csv, 'Nama Project'), true, 'CSV includes Nama Project header');
 
 echo "\nResults: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

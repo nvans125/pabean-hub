@@ -7,6 +7,7 @@ use PabeanHub\Domain\Format;
 $navGroups = [
     'Operasional' => [
         ['overview', 'Ringkasan', '⊞'],
+        ['projects', 'Tracking Project', '◪'],
         ['shipments', 'Shipment PIB/PEB', '◩'],
         ['checklist', 'Checklist & Lartas', '☑'],
     ],
@@ -28,7 +29,7 @@ $navGroups = [
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><?= e($pageTitle) ?> — Pabean Hub (PHP)</title>
-  <meta name="description" content="Workspace Export-Import PHP & SQLite untuk PPJK & Importir Indonesia: PIB/PEB Tracker, Kalkulator Bea Masuk & PDRI, Checklist Lartas, Referensi HS Code, CBM Kontainer, dan Penawaran Jasa.">
+  <meta name="description" content="Workspace Export-Import PHP & SQLite untuk PPJK & Importir Indonesia: Tracking Project hingga Closing, PIB/PEB Tracker, Kalkulator Bea Masuk & PDRI, Checklist Dokumen PIB & Lartas, Referensi HS Code, CBM Kontainer, dan Penawaran Jasa.">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -64,7 +65,7 @@ $navGroups = [
                 <a id="nav-<?= e($slug) ?>" href="<?= e(page_url($slug)) ?>" class="nav-item <?= $page === $slug ? 'active' : '' ?>" style="text-decoration:none">
                   <span class="nav-icon" aria-hidden="true" style="width:16px;text-align:center;font-size:0.9rem"><?= $icon ?></span>
                   <span><?= e($label) ?></span>
-                  <?php if ($slug === 'shipments' && count($activeShipments) > 0): ?>
+                  <?php if ($slug === 'projects' && count($activeShipments) > 0): ?>
                     <span class="nav-badge <?= $criticalCount > 0 ? 'alert' : '' ?>"><?= count($activeShipments) ?></span>
                   <?php endif; ?>
                 </a>
@@ -97,7 +98,7 @@ $navGroups = [
         <div class="topbar-right">
           <button id="btn-quick-search" type="button" class="search-trigger" aria-label="Pencarian cepat (Ctrl+K)">
             <span aria-hidden="true">⌕</span>
-            <span class="search-trigger-text">Cari No. Aju, B/L, Kontainer...</span>
+            <span class="search-trigger-text">Cari Project, Aju, B/L...</span>
             <kbd class="search-kbd">Ctrl K</kbd>
           </button>
         </div>
@@ -122,14 +123,14 @@ $navGroups = [
     <div class="cmd-modal">
       <div class="cmd-input-wrap">
         <span aria-hidden="true" style="color:#64768c">⌕</span>
-        <input id="cmd-search-input" class="cmd-input" placeholder="Cari No. Aju, B/L, Kontainer, HS Code, atau Importir...">
+        <input id="cmd-search-input" class="cmd-input" placeholder="Cari Nama Project, No. Aju, B/L, Kontainer, HS Code...">
         <button type="button" class="btn btn-ghost btn-icon" data-close-modal="cmd-palette" aria-label="Tutup">✕</button>
       </div>
       <div id="cmd-list" class="cmd-list">
         <?php foreach ($shipments as $s): ?>
-          <a href="<?= e(page_url($page, ['detail' => $s['id']])) ?>" class="cmd-item" style="text-decoration:none;color:inherit" data-search="<?= e($s['no_aju'] . ' ' . $s['bl_awb'] . ' ' . $s['container_no'] . ' ' . $s['importer_name'] . ' ' . $s['commodity'] . ' ' . $s['hs_code']) ?>">
-            <span class="truncate"><strong><?= e($s['importer_name']) ?></strong> — <?= e($s['commodity']) ?></span>
-            <span class="mono text-xs text-muted"><?= e($s['container_no'] ?: $s['bl_awb']) ?></span>
+          <a href="<?= e(page_url('projects', ['selected' => $s['id']])) ?>" class="cmd-item" style="text-decoration:none;color:inherit" data-search="<?= e(($s['project_name'] ?? '') . ' ' . ($s['project_code'] ?? '') . ' ' . $s['no_aju'] . ' ' . $s['bl_awb'] . ' ' . $s['container_no'] . ' ' . $s['importer_name'] . ' ' . $s['commodity'] . ' ' . $s['hs_code']) ?>">
+            <span class="truncate"><strong><?= e(($s['project_name'] ?? '') !== '' ? $s['project_name'] : $s['importer_name']) ?></strong> — <?= e($s['importer_name']) ?></span>
+            <span class="mono text-xs text-muted"><?= e(($s['project_code'] ?? '') ?: ($s['container_no'] ?: $s['bl_awb'])) ?></span>
           </a>
         <?php endforeach; ?>
         <?php foreach ($hsCodes as $h): ?>

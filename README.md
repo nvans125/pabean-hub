@@ -5,6 +5,7 @@ Aplikasi web **Export-Import** berbasis **PHP 8.1+** dan **SQLite (PDO)** untuk 
 ## Fitur Utama
 
 ### Operasional Kepabeanan
+- **Tracking Project hingga Closing** — Tambah/kelola project dengan **Nama Project**, kode otomatis, target closing, tahapan proses dari `Draft Dokumen` → `SPPB / NPE` → `Closing / Selesai`, dan **checklist kelengkapan dokumen PIB** interaktif (centang *real-time* tersimpan ke SQLite via AJAX, tambah/hapus dokumen kustom, dan tombol **Closing / Selesai**).
 - **Ringkasan Operasional** — KPI shipment aktif (Impor/Ekspor), pengawasan batas *free time* demurrage, estimasi pungutan belum lunas, dan distribusi jalur kepabeanan (Hijau, Kuning, Merah, MITA/AEO, Belum Tetap).
 - **Tracking Shipment PIB / PEB** — CRUD dokumen `PIB 2.0`, `BC 2.3`, `BC 1.6`, `PEB 3.0`, `BC 2.5`, dan `BC 4.0` tersimpan di SQLite lengkap dengan No. Aju 26 digit CEISA, Nopen, B/L atau AWB, nomor kontainer, kode billing, panel detail *slide-over* dengan *stepper* status, salin update WhatsApp, filter pencarian, dan ekspor CSV ramah Excel (UTF-8 BOM).
 - **Checklist Dokumen & Kepatuhan Lartas** — Checklist per shipment terhubung dengan template standar (`BC 2.0 Umum`, `SKA/FTA`, `Lartas PI/LS/BPOM/SNI`, `PEB Ekspor`) dan generator pesan WA *Request Kekurangan Dokumen*.

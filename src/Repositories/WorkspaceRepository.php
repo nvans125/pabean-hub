@@ -54,10 +54,18 @@ final class WorkspaceRepository
         $today = Format::todayIso();
         $id = ($data['id'] ?? '') !== '' ? (string) $data['id'] : generate_id('shp');
         $exists = $this->shipmentExists($id);
+        $projectCode = trim((string) ($data['project_code'] ?? ''));
+        $projectName = trim((string) ($data['project_name'] ?? ''));
+        $targetClosing = trim((string) ($data['target_closing_date'] ?? ''));
+        $status = (string) ($data['status'] ?? 'DRAFT');
+        $closedAt = $status === 'DONE'
+            ? (trim((string) ($data['closed_at'] ?? '')) ?: $today)
+            : '';
 
         if ($exists) {
             $stmt = $this->pdo->prepare(<<<'SQL'
                 UPDATE shipments SET
+                    project_code = ?, project_name = ?, target_closing_date = ?, closed_at = ?,
                     direction = ?, doc_type = ?, no_aju = ?, nopen = ?, nopen_date = ?,
                     bl_awb = ?, bl_date = ?, container_no = ?, container_size = ?, mode = ?,
                     vessel_flight = ?, importer_name = ?, counterparty_name = ?, country = ?,
@@ -68,19 +76,25 @@ final class WorkspaceRepository
                 WHERE id = ?
             SQL);
             $stmt->execute([
+                $projectCode, $projectName, $targetClosing, $closedAt,
                 $data['direction'], $data['doc_type'], $data['no_aju'], $data['nopen'], $data['nopen_date'],
                 $data['bl_awb'], $data['bl_date'], strtoupper($data['container_no']), $data['container_size'], $data['mode'],
                 $data['vessel_flight'], $data['importer_name'], $data['counterparty_name'], $data['country'],
                 $data['pol'], $data['pod'], $data['incoterm'], $data['commodity'], $data['hs_code'],
                 $data['currency'], $data['cif_value'], $data['estimated_duty_idr'], $data['billing_code'], $data['billing_paid'] ? 1 : 0,
                 $data['eta'], $data['discharge_date'], $data['free_time_days'], $data['sppb_npe_date'],
-                $data['lane'], $data['status'], $data['pic'], $data['notes'], $today,
+                $data['lane'], $status, $data['pic'], $data['notes'], $today,
                 $id,
             ]);
         } else {
+            if ($projectCode === '') {
+                $seq = (int) $this->pdo->query('SELECT COUNT(*) FROM shipments')->fetchColumn() + 101;
+                $projectCode = 'PRJ-' . date('Y') . '-' . str_pad((string) $seq, 3, '0', STR_PAD_LEFT);
+            }
             $stmt = $this->pdo->prepare(<<<'SQL'
                 INSERT INTO shipments (
-                    id, direction, doc_type, no_aju, nopen, nopen_date,
+                    id, project_code, project_name, target_closing_date, closed_at,
+                    direction, doc_type, no_aju, nopen, nopen_date,
                     bl_awb, bl_date, container_no, container_size, mode,
                     vessel_flight, importer_name, counterparty_name, country,
                     pol, pod, incoterm, commodity, hs_code,
@@ -88,23 +102,25 @@ final class WorkspaceRepository
                     eta, discharge_date, free_time_days, sppb_npe_date,
                     lane, status, pic, notes, created_at, updated_at
                 ) VALUES (
-                    ?, ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?,
                     ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?,
-                    ?, ?, ?, ?, ?, ?
+                    ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?
                 )
             SQL);
             $stmt->execute([
-                $id, $data['direction'], $data['doc_type'], $data['no_aju'], $data['nopen'], $data['nopen_date'],
+                $id, $projectCode, $projectName, $targetClosing, $closedAt,
+                $data['direction'], $data['doc_type'], $data['no_aju'], $data['nopen'], $data['nopen_date'],
                 $data['bl_awb'], $data['bl_date'], strtoupper($data['container_no']), $data['container_size'], $data['mode'],
                 $data['vessel_flight'], $data['importer_name'], $data['counterparty_name'], $data['country'],
                 $data['pol'], $data['pod'], $data['incoterm'], $data['commodity'], $data['hs_code'],
                 $data['currency'], $data['cif_value'], $data['estimated_duty_idr'], $data['billing_code'], $data['billing_paid'] ? 1 : 0,
                 $data['eta'], $data['discharge_date'], $data['free_time_days'], $data['sppb_npe_date'],
-                $data['lane'], $data['status'], $data['pic'], $data['notes'], $today, $today,
+                $data['lane'], $status, $data['pic'], $data['notes'], $today, $today,
             ]);
 
             $tplKey = $templateId && isset(Constants::CHECKLIST_TEMPLATES[$templateId])
@@ -122,8 +138,22 @@ final class WorkspaceRepository
 
     public function updateShipmentField(string $id, string $status, string $lane, bool $billingPaid): void
     {
-        $stmt = $this->pdo->prepare('UPDATE shipments SET status = ?, lane = ?, billing_paid = ?, updated_at = ? WHERE id = ?');
-        $stmt->execute([$status, $lane, $billingPaid ? 1 : 0, Format::todayIso(), $id]);
+        $today = Format::todayIso();
+        $closedAt = $status === 'DONE' ? $today : '';
+        $stmt = $this->pdo->prepare('UPDATE shipments SET status = ?, lane = ?, billing_paid = ?, closed_at = ?, updated_at = ? WHERE id = ?');
+        $stmt->execute([$status, $lane, $billingPaid ? 1 : 0, $closedAt, $today, $id]);
+    }
+
+    public function setProjectClosing(string $id, bool $close): void
+    {
+        $today = Format::todayIso();
+        if ($close) {
+            $stmt = $this->pdo->prepare("UPDATE shipments SET status = 'DONE', closed_at = ?, updated_at = ? WHERE id = ?");
+            $stmt->execute([$today, $today, $id]);
+        } else {
+            $stmt = $this->pdo->prepare("UPDATE shipments SET status = 'RELEASED', closed_at = '', updated_at = ? WHERE id = ?");
+            $stmt->execute([$today, $id]);
+        }
     }
 
     public function deleteShipment(string $id): void
@@ -132,17 +162,52 @@ final class WorkspaceRepository
         $stmt->execute([$id]);
     }
 
-    public function toggleChecklistItem(string $itemId): void
+    public function toggleChecklistItem(string $itemId): ?array
     {
         $stmt = $this->pdo->prepare('UPDATE checklist_items SET checked = CASE WHEN checked = 1 THEN 0 ELSE 1 END WHERE id = ?');
         $stmt->execute([$itemId]);
+        $get = $this->pdo->prepare('SELECT * FROM checklist_items WHERE id = ?');
+        $get->execute([$itemId]);
+        $row = $get->fetch();
+        if (!$row) {
+            return null;
+        }
+        $upd = $this->pdo->prepare('UPDATE shipments SET updated_at = ? WHERE id = ?');
+        $upd->execute([Format::todayIso(), $row['shipment_id']]);
+        return $row;
     }
 
-    public function addChecklistItem(string $shipmentId, string $label, bool $required): void
+    public function getChecklistProgressForShipment(string $shipmentId): array
     {
-        $maxOrder = (int) $this->pdo->query("SELECT COALESCE(MAX(sort_order), 0) FROM checklist_items WHERE shipment_id = " . $this->pdo->quote($shipmentId))->fetchColumn();
+        $stmt = $this->pdo->prepare('SELECT * FROM checklist_items WHERE shipment_id = ? ORDER BY sort_order ASC, id ASC');
+        $stmt->execute([$shipmentId]);
+        return Format::checklistProgress($stmt->fetchAll());
+    }
+
+    public function addChecklistItem(string $shipmentId, string $label, bool $required, string $category = 'WAJIB'): string
+    {
+        $maxStmt = $this->pdo->prepare('SELECT COALESCE(MAX(sort_order), 0) FROM checklist_items WHERE shipment_id = ?');
+        $maxStmt->execute([$shipmentId]);
+        $maxOrder = (int) $maxStmt->fetchColumn();
+        $id = generate_id('chk');
         $stmt = $this->pdo->prepare('INSERT INTO checklist_items (id, shipment_id, label, category, required, checked, sort_order) VALUES (?, ?, ?, ?, ?, 0, ?)');
-        $stmt->execute([generate_id('chk'), $shipmentId, $label, 'WAJIB', $required ? 1 : 0, $maxOrder + 1]);
+        $stmt->execute([$id, $shipmentId, $label, $category, $required ? 1 : 0, $maxOrder + 1]);
+        $upd = $this->pdo->prepare('UPDATE shipments SET updated_at = ? WHERE id = ?');
+        $upd->execute([Format::todayIso(), $shipmentId]);
+        return $id;
+    }
+
+    public function deleteChecklistItem(string $itemId): ?string
+    {
+        $get = $this->pdo->prepare('SELECT shipment_id FROM checklist_items WHERE id = ?');
+        $get->execute([$itemId]);
+        $sid = $get->fetchColumn();
+        if (!is_string($sid)) {
+            return null;
+        }
+        $del = $this->pdo->prepare('DELETE FROM checklist_items WHERE id = ?');
+        $del->execute([$itemId]);
+        return $sid;
     }
 
     public function getPartners(): array
@@ -269,20 +334,23 @@ final class WorkspaceRepository
 
             $sStmt = $this->pdo->prepare(<<<'SQL'
                 INSERT INTO shipments (
-                    id, direction, doc_type, no_aju, nopen, nopen_date, bl_awb, bl_date,
+                    id, project_code, project_name, target_closing_date, closed_at,
+                    direction, doc_type, no_aju, nopen, nopen_date, bl_awb, bl_date,
                     container_no, container_size, mode, vessel_flight, importer_name, counterparty_name,
                     country, pol, pod, incoterm, commodity, hs_code, packages, gross_weight_kg, cbm,
                     currency, cif_value, estimated_duty_idr, billing_code, billing_paid,
                     eta, discharge_date, free_time_days, sppb_npe_date, lane, status, pic, notes,
                     created_at, updated_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             SQL);
             $cStmt = $this->pdo->prepare('INSERT INTO checklist_items (id, shipment_id, label, category, required, checked, sort_order) VALUES (?,?,?,?,?,?,?)');
 
             foreach ($payload['shipments'] as $s) {
                 $sid = (string) ($s['id'] ?? generate_id('shp'));
                 $sStmt->execute([
-                    $sid, $s['direction'] ?? 'import', $s['doc_type'] ?? 'PIB 2.0', $s['no_aju'] ?? '',
+                    $sid, $s['project_code'] ?? '', $s['project_name'] ?? '',
+                    $s['target_closing_date'] ?? '', $s['closed_at'] ?? '',
+                    $s['direction'] ?? 'import', $s['doc_type'] ?? 'PIB 2.0', $s['no_aju'] ?? '',
                     $s['nopen'] ?? '', $s['nopen_date'] ?? '', $s['bl_awb'] ?? '', $s['bl_date'] ?? '',
                     $s['container_no'] ?? '', $s['container_size'] ?? '40HC', $s['mode'] ?? 'SEA_FCL',
                     $s['vessel_flight'] ?? '', $s['importer_name'] ?? 'Importir', $s['counterparty_name'] ?? '',

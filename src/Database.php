@@ -66,6 +66,10 @@ final class Database
         $this->pdo->exec(<<<'SQL'
             CREATE TABLE IF NOT EXISTS shipments (
                 id TEXT PRIMARY KEY,
+                project_code TEXT NOT NULL DEFAULT '',
+                project_name TEXT NOT NULL DEFAULT '',
+                target_closing_date TEXT NOT NULL DEFAULT '',
+                closed_at TEXT NOT NULL DEFAULT '',
                 direction TEXT NOT NULL DEFAULT 'import',
                 doc_type TEXT NOT NULL DEFAULT 'PIB 2.0',
                 no_aju TEXT NOT NULL DEFAULT '',
@@ -169,6 +173,46 @@ final class Database
                 setting_value TEXT NOT NULL
             );
         SQL);
+
+        $this->ensureProjectColumns();
+    }
+
+    private function ensureProjectColumns(): void
+    {
+        $cols = [];
+        foreach ($this->pdo->query('PRAGMA table_info(shipments)')->fetchAll() as $info) {
+            $cols[(string) $info['name']] = true;
+        }
+        $additions = [
+            'project_code' => "TEXT NOT NULL DEFAULT ''",
+            'project_name' => "TEXT NOT NULL DEFAULT ''",
+            'target_closing_date' => "TEXT NOT NULL DEFAULT ''",
+            'closed_at' => "TEXT NOT NULL DEFAULT ''",
+        ];
+        foreach ($additions as $name => $definition) {
+            if (!isset($cols[$name])) {
+                $this->pdo->exec("ALTER TABLE shipments ADD COLUMN {$name} {$definition}");
+            }
+        }
+
+        // Backfill nama project pada data contoh lama agar langsung siap dipakai
+        $today = Format::todayIso();
+        $backfill = [
+            'shp-101' => ['PRJ-2026-101', 'Impor Inverter Shenzhen Batch 04', Format::addDaysIso($today, 2), ''],
+            'shp-102' => ['PRJ-2026-102', 'Pengadaan Skincare Korea Q4', Format::addDaysIso($today, 3), ''],
+            'shp-103' => ['PRJ-2026-103', 'Impor HRC Baja Yokohama', Format::addDaysIso($today, 10), ''],
+            'shp-104' => ['PRJ-2026-104', 'Ekspor Kopi Arabika Hamburg', Format::addDaysIso($today, 4), ''],
+            'shp-105' => ['PRJ-2026-105', 'Impor HDPE Resin Thailand', Format::addDaysIso($today, -6), Format::addDaysIso($today, -5)],
+            'shp-106' => ['PRJ-2026-106', 'Urgent Sparepart Mesin Haneda', Format::addDaysIso($today, 1), ''],
+        ];
+        $stmt = $this->pdo->prepare(<<<'SQL'
+            UPDATE shipments
+            SET project_code = ?, project_name = ?, target_closing_date = ?, closed_at = ?
+            WHERE id = ? AND project_name = ''
+        SQL);
+        foreach ($backfill as $id => [$code, $name, $target, $closed]) {
+            $stmt->execute([$code, $name, $target, $closed, $id]);
+        }
     }
 
     private function isEmpty(): bool
@@ -340,6 +384,20 @@ final class Database
                         $idx,
                     ]);
                 }
+            }
+
+            // Isi nama & target closing project bawaan
+            $pUpd = $this->pdo->prepare('UPDATE shipments SET project_code = ?, project_name = ?, target_closing_date = ?, closed_at = ? WHERE id = ?');
+            $pSeeds = [
+                'shp-101' => ['PRJ-2026-101', 'Impor Inverter Shenzhen Batch 04', Format::addDaysIso($today, 2), ''],
+                'shp-102' => ['PRJ-2026-102', 'Pengadaan Skincare Korea Q4', Format::addDaysIso($today, 3), ''],
+                'shp-103' => ['PRJ-2026-103', 'Impor HRC Baja Yokohama', Format::addDaysIso($today, 10), ''],
+                'shp-104' => ['PRJ-2026-104', 'Ekspor Kopi Arabika Hamburg', Format::addDaysIso($today, 4), ''],
+                'shp-105' => ['PRJ-2026-105', 'Impor HDPE Resin Thailand', Format::addDaysIso($today, -6), Format::addDaysIso($today, -5)],
+                'shp-106' => ['PRJ-2026-106', 'Urgent Sparepart Mesin Haneda', Format::addDaysIso($today, 1), ''],
+            ];
+            foreach ($pSeeds as $sid => [$pCode, $pName, $pTarget, $pClosed]) {
+                $pUpd->execute([$pCode, $pName, $pTarget, $pClosed, $sid]);
             }
 
             // Saved calculation history seed

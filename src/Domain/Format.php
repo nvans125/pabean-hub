@@ -136,15 +136,18 @@ final class Format
         $stream = fopen('php://temp', 'r+');
         fwrite($stream, "\xEF\xBB\xBF");
         fputcsv($stream, [
-            'Arah', 'Jenis Dok', 'No. Aju', 'Nopen', 'Tgl Nopen', 'No. B/L / AWB',
+            'Kode Project', 'Nama Project', 'Arah', 'Jenis Dok', 'No. Aju', 'Nopen', 'Tgl Nopen', 'No. B/L / AWB',
             'No. Kontainer', 'Ukuran', 'Importir / Eksportir', 'Supplier / Buyer',
             'POL', 'POD', 'Incoterm', 'Komoditas', 'HS Code', 'Mata Uang',
             'Nilai CIF', 'Est. Pungutan (IDR)', 'Kode Billing', 'Status Billing',
-            'Jalur', 'Status', 'ETA', 'Free Time (hari)', 'SPPB / NPE', 'PIC', 'Catatan',
+            'Jalur', 'Status', 'ETA', 'Free Time (hari)', 'SPPB / NPE',
+            'Target Closing', 'Tgl Closing', 'PIC', 'Catatan',
         ]);
 
         foreach ($shipments as $s) {
             fputcsv($stream, [
+                $s['project_code'] ?? '',
+                $s['project_name'] ?? '',
                 ($s['direction'] ?? 'import') === 'import' ? 'IMPOR' : 'EKSPOR',
                 $s['doc_type'] ?? '',
                 "'" . ($s['no_aju'] ?? ''),
@@ -170,6 +173,8 @@ final class Format
                 $s['eta'] ?? '',
                 $s['free_time_days'] ?? 0,
                 $s['sppb_npe_date'] ?? '',
+                $s['target_closing_date'] ?? '',
+                $s['closed_at'] ?? '',
                 $s['pic'] ?? '',
                 $s['notes'] ?? '',
             ]);

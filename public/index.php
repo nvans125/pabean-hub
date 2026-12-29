@@ -27,6 +27,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
 $allowedPages = [
     'overview' => 'Ringkasan Operasional',
+    'projects' => 'Tracking Project & Closing',
     'shipments' => 'Shipment PIB / PEB',
     'checklist' => 'Checklist & Lartas',
     'calculator' => 'Kalkulator Bea Masuk & PDRI',

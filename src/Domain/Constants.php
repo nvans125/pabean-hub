@@ -23,7 +23,7 @@ final class Constants
         'BILLING' => 'Kode Billing',
         'INSPECTION' => 'Pemeriksaan',
         'RELEASED' => 'SPPB / NPE',
-        'DONE' => 'Selesai / Delivery',
+        'DONE' => 'Closing / Selesai',
     ];
 
     public const LANE_LABELS = [
@@ -65,7 +65,7 @@ final class Constants
         'tpl-bc20-umum' => [
             'name' => 'Impor Umum (PIB BC 2.0)',
             'direction' => 'import',
-            'description' => 'Standar kelengkapan dokumen impor jalur umum tanpa fasilitas SKA atau Lartas.',
+            'description' => 'Standar kelengkapan dokumen impor PIB BC 2.0 hingga SPPB dan closing.',
             'items' => [
                 ['label' => 'Commercial Invoice', 'category' => 'WAJIB', 'required' => true],
                 ['label' => 'Packing List', 'category' => 'WAJIB', 'required' => true],
@@ -73,9 +73,11 @@ final class Constants
                 ['label' => 'Polis / Sertifikat Asuransi', 'category' => 'KEPABEANAN', 'required' => false],
                 ['label' => 'Bukti Pembayaran (T/T, L/C, atau Sales Contract)', 'category' => 'KEPABEANAN', 'required' => true],
                 ['label' => 'Surat Kuasa PPJK & Copy NIB/NPWP/API', 'category' => 'KEPABEANAN', 'required' => true],
+                ['label' => 'SKA / COO (Form E/D/AK/IJEPA/RCEP jika pakai FTA)', 'category' => 'SKA_FTA', 'required' => false],
+                ['label' => 'Dokumen Lartas (PI / LS / SKI BPOM / SNI / Karantina)', 'category' => 'LARTAS', 'required' => false],
                 ['label' => 'Notice of Arrival (NOA) & Invoice D/O Pelayaran', 'category' => 'LOGISTIK', 'required' => true],
                 ['label' => 'Draft PIB CEISA 4.0 (Disetujui Importir)', 'category' => 'KEPABEANAN', 'required' => true],
-                ['label' => 'Bukti Bayar Kode Billing (BM, PPN, PPh 22)', 'category' => 'KEPABEANAN', 'required' => true],
+                ['label' => 'Bukti Bayar Kode Billing (BM, PPN, PPh 22 / NTPN)', 'category' => 'KEPABEANAN', 'required' => true],
                 ['label' => 'SPPB & Surat Jalan Pengeluaran Kontainer', 'category' => 'LOGISTIK', 'required' => true],
             ],
         ],
