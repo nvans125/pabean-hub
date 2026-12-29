@@ -95,10 +95,6 @@ service cloud.firestore {
       return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
     }
 
-    function optInt(data, key, minVal, maxVal) {
-      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
-    }
-
     function optBool(data, key) {
       return !(key in data) || data[key] is bool;
     }
@@ -107,12 +103,48 @@ service cloud.firestore {
       return !(key in data) || (data[key] is list && data[key].size() <= maxLen);
     }
 
-    function optStrEnum(data, key, allowed) {
-      return !(key in data) || (data[key] is string && data[key] in allowed);
-    }
-
     function isValidCurrency(val) {
       return val is string && val in ['USD', 'EUR', 'CNY', 'JPY', 'SGD', 'KRW', 'IDR'];
+    }
+
+    function isValidProjectMeta(d) {
+      return (!('projectCode' in d) || (d.projectCode is string && d.projectCode.size() <= 40))
+        && (!('noAju' in d) || (d.noAju is string && d.noAju.size() <= 64))
+        && (!('nopen' in d) || (d.nopen is string && d.nopen.size() <= 40))
+        && (!('blAwb' in d) || (d.blAwb is string && d.blAwb.size() <= 80))
+        && (!('containerNo' in d) || (d.containerNo is string && d.containerNo.size() <= 40))
+        && (!('containerSize' in d) || (d.containerSize in ['20GP', '40GP', '40HC', 'LCL', 'AIR']))
+        && (!('mode' in d) || (d.mode in ['SEA_FCL', 'SEA_LCL', 'AIR']))
+        && (!('vesselFlight' in d) || (d.vesselFlight is string && d.vesselFlight.size() <= 120))
+        && (!('counterpartyName' in d) || (d.counterpartyName is string && d.counterpartyName.size() <= 200))
+        && (!('country' in d) || (d.country is string && d.country.size() <= 80))
+        && (!('pol' in d) || (d.pol is string && d.pol.size() <= 120))
+        && (!('pod' in d) || (d.pod is string && d.pod.size() <= 120))
+        && (!('incoterm' in d) || (d.incoterm in ['FOB', 'CIF', 'CFR', 'EXW', 'DAP', 'DDP']))
+        && (!('commodity' in d) || (d.commodity is string && d.commodity.size() <= 300))
+        && (!('hsCode' in d) || (d.hsCode is string && d.hsCode.size() <= 30))
+        && (!('billingCode' in d) || (d.billingCode is string && d.billingCode.size() <= 40))
+        && (!('billingPaid' in d) || d.billingPaid is bool)
+        && (!('pic' in d) || (d.pic is string && d.pic.size() <= 100))
+        && (!('notes' in d) || (d.notes is string && d.notes.size() <= 2000));
+    }
+
+    function isValidProjectDatesAndNumbers(d) {
+      return (!('targetClosingDate' in d) || (d.targetClosingDate is string && (d.targetClosingDate == '' || d.targetClosingDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))))
+        && (!('closedAt' in d) || (d.closedAt is string && (d.closedAt == '' || d.closedAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))))
+        && (!('nopenDate' in d) || (d.nopenDate is string && (d.nopenDate == '' || d.nopenDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))))
+        && (!('blDate' in d) || (d.blDate is string && (d.blDate == '' || d.blDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))))
+        && (!('eta' in d) || (d.eta is string && (d.eta == '' || d.eta.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))))
+        && (!('dischargeDate' in d) || (d.dischargeDate is string && (d.dischargeDate == '' || d.dischargeDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))))
+        && (!('sppbNpeDate' in d) || (d.sppbNpeDate is string && (d.sppbNpeDate == '' || d.sppbNpeDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))))
+        && (!('updatedAt' in d) || (d.updatedAt is string && (d.updatedAt == '' || d.updatedAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))))
+        && (!('packages' in d) || (d.packages is number && d.packages >= 0 && d.packages <= 100000000))
+        && (!('grossWeightKg' in d) || (d.grossWeightKg is number && d.grossWeightKg >= 0 && d.grossWeightKg <= 1000000000))
+        && (!('cbm' in d) || (d.cbm is number && d.cbm >= 0 && d.cbm <= 10000000))
+        && (!('currency' in d) || (d.currency in ['USD', 'EUR', 'CNY', 'JPY', 'SGD', 'KRW', 'IDR']))
+        && (!('cifValue' in d) || (d.cifValue is number && d.cifValue >= 0 && d.cifValue <= 1000000000000))
+        && (!('estimatedDutyIdr' in d) || (d.estimatedDutyIdr is number && d.estimatedDutyIdr >= 0 && d.estimatedDutyIdr <= 100000000000000))
+        && (!('freeTimeDays' in d) || (d.freeTimeDays is number && d.freeTimeDays >= 0 && d.freeTimeDays <= 3650));
     }
 
     function isValidProject(data) {
@@ -130,50 +162,18 @@ service cloud.firestore {
           'eta', 'dischargeDate', 'freeTimeDays', 'sppbNpeDate',
           'lane', 'status', 'pic', 'notes', 'checklist', 'createdAt', 'updatedAt'
         ])
-        && validStr(data.id, 1, 128)
-        && validStr(data.ownerId, 1, 128)
-        && validStr(data.projectName, 1, 200)
-        && validStr(data.importerName, 1, 200)
-        && data.direction is string && data.direction in ['import', 'export']
-        && data.docType is string && data.docType in ['PIB 2.0', 'BC 2.3', 'BC 1.6', 'PEB 3.0', 'BC 2.5', 'BC 4.0']
-        && data.lane is string && data.lane in ['BELUM', 'HIJAU', 'KUNING', 'MERAH', 'MITA_AEO']
-        && data.status is string && data.status in ['DRAFT', 'DOC_COMPLETE', 'SUBMITTED', 'BILLING', 'INSPECTION', 'RELEASED', 'DONE']
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.projectName is string && data.projectName.size() >= 1 && data.projectName.size() <= 200
+        && data.importerName is string && data.importerName.size() >= 1 && data.importerName.size() <= 200
+        && data.direction in ['import', 'export']
+        && data.docType in ['PIB 2.0', 'BC 2.3', 'BC 1.6', 'PEB 3.0', 'BC 2.5', 'BC 4.0']
+        && data.lane in ['BELUM', 'HIJAU', 'KUNING', 'MERAH', 'MITA_AEO']
+        && data.status in ['DRAFT', 'DOC_COMPLETE', 'SUBMITTED', 'BILLING', 'INSPECTION', 'RELEASED', 'DONE']
         && data.checklist is list && data.checklist.size() <= 100
         && validIsoDate(data.createdAt)
-        && optStr(data, 'projectCode', 40)
-        && optIsoDate(data, 'targetClosingDate')
-        && optIsoDate(data, 'closedAt')
-        && optStr(data, 'noAju', 64)
-        && optStr(data, 'nopen', 40)
-        && optIsoDate(data, 'nopenDate')
-        && optStr(data, 'blAwb', 80)
-        && optIsoDate(data, 'blDate')
-        && optStr(data, 'containerNo', 40)
-        && optStrEnum(data, 'containerSize', ['20GP', '40GP', '40HC', 'LCL', 'AIR'])
-        && optStrEnum(data, 'mode', ['SEA_FCL', 'SEA_LCL', 'AIR'])
-        && optStr(data, 'vesselFlight', 120)
-        && optStr(data, 'counterpartyName', 200)
-        && optStr(data, 'country', 80)
-        && optStr(data, 'pol', 120)
-        && optStr(data, 'pod', 120)
-        && optStrEnum(data, 'incoterm', ['FOB', 'CIF', 'CFR', 'EXW', 'DAP', 'DDP'])
-        && optStr(data, 'commodity', 300)
-        && optStr(data, 'hsCode', 30)
-        && optInt(data, 'packages', 0, 100000000)
-        && optNum(data, 'grossWeightKg', 0, 1000000000)
-        && optNum(data, 'cbm', 0, 10000000)
-        && (!('currency' in data) || isValidCurrency(data.currency))
-        && optNum(data, 'cifValue', 0, 1000000000000)
-        && optNum(data, 'estimatedDutyIdr', 0, 100000000000000)
-        && optStr(data, 'billingCode', 40)
-        && optBool(data, 'billingPaid')
-        && optIsoDate(data, 'eta')
-        && optIsoDate(data, 'dischargeDate')
-        && optInt(data, 'freeTimeDays', 0, 3650)
-        && optIsoDate(data, 'sppbNpeDate')
-        && optStr(data, 'pic', 100)
-        && optStr(data, 'notes', 2000)
-        && optIsoDate(data, 'updatedAt');
+        && isValidProjectMeta(data)
+        && isValidProjectDatesAndNumbers(data);
     }
 
     function isValidHsCode(data) {
