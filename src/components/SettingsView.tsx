@@ -1,14 +1,13 @@
 import { useRef, useState } from 'react';
 import { Download, RotateCcw, Save, Upload } from 'lucide-react';
-import type { CompanyProfile, CurrencyCode, EximWorkspaceState } from '../types/exim';
+import type { CurrencyCode, EximWorkspaceState } from '../types/exim';
 import { buildShipmentsCsv, downloadTextFile, getTodayIso } from '../lib/format';
 
 interface SettingsViewProps {
   state: EximWorkspaceState;
-  onUpdateCompany: (company: CompanyProfile) => void;
-  onUpdateNdpbm: (rates: Record<CurrencyCode, number>) => void;
-  onImportState: (next: EximWorkspaceState) => void;
-  onResetSeed: () => void;
+  onUpdateNdpbm: (rates: Record<CurrencyCode, number>) => Promise<boolean>;
+  onImportState: (next: EximWorkspaceState) => Promise<boolean>;
+  onResetSeed: () => Promise<boolean>;
   onNotify: (msg: string) => void;
 }
 
@@ -16,14 +15,14 @@ const FX_KEYS: CurrencyCode[] = ['USD', 'EUR', 'CNY', 'JPY', 'SGD', 'KRW'];
 
 export function SettingsView({
   state,
-  onUpdateCompany,
   onUpdateNdpbm,
   onImportState,
   onResetSeed,
   onNotify,
 }: SettingsViewProps) {
-  const [company, setCompany] = useState<CompanyProfile>(state.company);
   const [rates, setRates] = useState<Record<CurrencyCode, number>>(state.ndpbmRates);
+  const [isSavingRates, setIsSavingRates] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const handleExportJson = () => {
@@ -47,6 +46,7 @@ export function SettingsView({
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setIsImporting(true);
     try {
       const text = await file.text();
       const parsed = JSON.parse(text) as EximWorkspaceState;
@@ -54,14 +54,26 @@ export function SettingsView({
         onNotify('Format file backup tidak valid.');
         return;
       }
-      onImportState(parsed);
-      setCompany(parsed.company ?? state.company);
-      setRates(parsed.ndpbmRates ?? state.ndpbmRates);
+      const ok = await onImportState(parsed);
+      if (!ok) return;
+      if (parsed.ndpbmRates) setRates(parsed.ndpbmRates);
       onNotify('Backup JSON berhasil dipulihkan.');
     } catch {
       onNotify('Gagal membaca file backup JSON.');
     } finally {
+      setIsImporting(false);
       if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  const handleSaveRates = async () => {
+    if (isSavingRates) return;
+    setIsSavingRates(true);
+    try {
+      const ok = await onUpdateNdpbm(rates);
+      if (ok) onNotify('Kurs NDPBM default diperbarui.');
+    } finally {
+      setIsSavingRates(false);
     }
   };
 
@@ -69,9 +81,9 @@ export function SettingsView({
     <div className="stack-lg">
       <div className="page-header" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="page-title">Data, Kurs NDPBM &amp; Pengaturan</h1>
+          <h1 className="page-title">Data &amp; Pengaturan</h1>
           <p className="page-subtitle">
-            Kelola profil perusahaan PPJK untuk kop penawaran, perbarui kurs pajak mingguan, serta ekspor/impor backup data.
+            Perbarui kurs pajak (NDPBM) mingguan serta ekspor/impor backup data workspace.
           </p>
         </div>
       </div>
@@ -107,13 +119,11 @@ export function SettingsView({
             type="button"
             className="btn btn-primary"
             style={{ alignSelf: 'flex-start' }}
-            onClick={() => {
-              onUpdateNdpbm(rates);
-              onNotify('Kurs NDPBM default diperbarui.');
-            }}
+            disabled={isSavingRates}
+            onClick={handleSaveRates}
           >
             <Save size={15} />
-            Simpan Kurs NDPBM
+            {isSavingRates ? 'Menyimpan...' : 'Simpan Kurs NDPBM'}
           </button>
         </section>
 
@@ -122,13 +132,13 @@ export function SettingsView({
           <div>
             <h2 className="surface-title">Backup &amp; Ekspor Data</h2>
             <p className="text-xs text-muted" style={{ marginTop: 2 }}>
-              Tersimpan otomatis pada akun Anda ({state.shipments.length} project, {state.partners.length} relasi).
+              Tersimpan otomatis pada akun Anda ({state.shipments.length} project).
             </p>
           </div>
 
           <div className="notice notice-teal">
             <span className="text-xs">
-              Lakukan backup JSON secara berkala agar data shipment, relasi, dan HS Code kustom tetap aman saat berpindah perangkat atau membersihkan browser.
+              Lakukan backup JSON secara berkala agar data project dan HS Code kustom tetap aman saat berpindah perangkat atau membersihkan browser.
             </span>
           </div>
 
@@ -156,18 +166,18 @@ export function SettingsView({
             <button
               type="button"
               className="btn btn-secondary"
+              disabled={isImporting}
               onClick={() => fileRef.current?.click()}
             >
               <Upload size={15} />
-              Pulihkan dari JSON
+              {isImporting ? 'Memulihkan...' : 'Pulihkan dari JSON'}
             </button>
             <button
               type="button"
               className="btn btn-danger"
-              onClick={() => {
+              onClick={async () => {
                 if (window.confirm('Reset seluruh data workspace ke data contoh bawaan?')) {
-                  onResetSeed();
-                  onNotify('Workspace di-reset ke data contoh.');
+                  await onResetSeed();
                 }
               }}
             >
@@ -177,106 +187,6 @@ export function SettingsView({
           </div>
         </section>
       </div>
-
-      {/* Company Profile */}
-      <section className="surface surface-pad stack-md">
-        <div>
-          <h2 className="surface-title">Profil Perusahaan (Kop Surat Penawaran PPJK)</h2>
-          <p className="text-xs text-muted" style={{ marginTop: 2 }}>
-            Ditampilkan pada dokumen cetak / PDF penawaran jasa kepabeanan.
-          </p>
-        </div>
-        <div className="form-grid-3">
-          <div className="field">
-            <label className="field-label">Nama Perusahaan</label>
-            <input
-              className="input"
-              value={company.name}
-              onChange={(e) => setCompany({ ...company, name: e.target.value })}
-            />
-          </div>
-          <div className="field">
-            <label className="field-label">No. Izin PPJK</label>
-            <input
-              className="input mono"
-              value={company.ppjkLicense}
-              onChange={(e) => setCompany({ ...company, ppjkLicense: e.target.value })}
-            />
-          </div>
-          <div className="field">
-            <label className="field-label">NPWP</label>
-            <input
-              className="input mono"
-              value={company.npwp}
-              onChange={(e) => setCompany({ ...company, npwp: e.target.value })}
-            />
-          </div>
-        </div>
-        <div className="form-grid-2">
-          <div className="field">
-            <label className="field-label">Tagline / Layanan</label>
-            <input
-              className="input"
-              value={company.tagline}
-              onChange={(e) => setCompany({ ...company, tagline: e.target.value })}
-            />
-          </div>
-          <div className="field">
-            <label className="field-label">PIC Default (Shipment Baru)</label>
-            <input
-              className="input"
-              value={company.defaultPic}
-              onChange={(e) => setCompany({ ...company, defaultPic: e.target.value })}
-            />
-          </div>
-        </div>
-        <div className="form-grid-3">
-          <div className="field">
-            <label className="field-label">Telepon / WA</label>
-            <input
-              className="input"
-              value={company.phone}
-              onChange={(e) => setCompany({ ...company, phone: e.target.value })}
-            />
-          </div>
-          <div className="field">
-            <label className="field-label">Email</label>
-            <input
-              className="input"
-              value={company.email}
-              onChange={(e) => setCompany({ ...company, email: e.target.value })}
-            />
-          </div>
-          <div className="field">
-            <label className="field-label">Rekening Pembayaran</label>
-            <input
-              className="input"
-              value={company.bankInfo}
-              onChange={(e) => setCompany({ ...company, bankInfo: e.target.value })}
-            />
-          </div>
-        </div>
-        <div className="field">
-          <label className="field-label">Alamat Kantor</label>
-          <input
-            className="input"
-            value={company.address}
-            onChange={(e) => setCompany({ ...company, address: e.target.value })}
-          />
-        </div>
-        <button
-          type="button"
-          className="btn btn-primary"
-          style={{ alignSelf: 'flex-start' }}
-          onClick={() => {
-            onUpdateCompany(company);
-            onNotify('Profil perusahaan berhasil disimpan.');
-          }}
-        >
-          <Save size={15} />
-          Simpan Profil
-        </button>
-      </section>
     </div>
   );
 }

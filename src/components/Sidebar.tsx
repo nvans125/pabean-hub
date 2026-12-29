@@ -3,14 +3,12 @@ import {
   Box,
   Calculator,
   ClipboardCheck,
-  FileSpreadsheet,
   FolderKanban,
   LayoutDashboard,
   LogIn,
   LogOut,
   Settings,
   Ship,
-  Users,
 } from 'lucide-react';
 import type { CurrencyCode, NavTab } from '../types/exim';
 import type { AuthUiState } from '../hooks/useEximStore';
@@ -30,7 +28,7 @@ interface SidebarProps {
 }
 
 const NAV_GROUPS: {
-  label: string;
+  label?: string;
   items: { id: NavTab; label: string; icon: typeof LayoutDashboard }[];
 }[] = [
   {
@@ -51,10 +49,7 @@ const NAV_GROUPS: {
     ],
   },
   {
-    label: 'Master & Sistem',
     items: [
-      { id: 'partners', label: 'Relasi & Importir', icon: Users },
-      { id: 'quotation', label: 'Penawaran Jasa PPJK', icon: FileSpreadsheet },
       { id: 'settings', label: 'Data & Pengaturan', icon: Settings },
     ],
   },
@@ -100,9 +95,20 @@ export function Sidebar({
         </div>
 
         <nav className="sidebar-nav" style={{ gap: 12, paddingTop: 10 }}>
-          {NAV_GROUPS.map((group) => (
-            <div key={group.label}>
-              <div className="nav-group-label">{group.label}</div>
+          {NAV_GROUPS.map((group, idx) => (
+            <div
+              key={group.label ?? `standalone-${idx}`}
+              style={
+                !group.label
+                  ? {
+                      borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                      paddingTop: 10,
+                      marginTop: 2,
+                    }
+                  : undefined
+              }
+            >
+              {group.label && <div className="nav-group-label">{group.label}</div>}
               <div className="nav-list">
                 {group.items.map((item) => {
                   const Icon = item.icon;

@@ -6,8 +6,6 @@ export type NavTab =
   | 'calculator'
   | 'hscode'
   | 'cbm'
-  | 'partners'
-  | 'quotation'
   | 'settings';
 
 export type ShipmentDirection = 'import' | 'export';
@@ -89,26 +87,6 @@ export interface Shipment {
   updatedAt: string;
 }
 
-export type PartnerType = 'IMPORTIR' | 'SUPPLIER' | 'FORWARDER' | 'PPJK_AGENT';
-
-export interface Partner {
-  id: string;
-  ownerId?: string;
-  type: PartnerType;
-  name: string;
-  pic: string;
-  phone: string;
-  email: string;
-  country: string;
-  city: string;
-  npwp?: string;
-  nib?: string;
-  apiType?: 'API-U' | 'API-P' | 'N/A';
-  statusTag?: 'MITA' | 'AEO' | 'PRIORITAS' | 'REGULER';
-  address: string;
-  notes: string;
-}
-
 export interface HsCodeEntry {
   id: string;
   ownerId?: string;
@@ -175,51 +153,12 @@ export interface CartonRow {
   weightPerCartonKg: number;
 }
 
-export interface QuotationItem {
-  id: string;
-  group: 'KEPABEANAN' | 'PORT_CHARGES' | 'TRANSPORT' | 'REIMBURSE';
-  description: string;
-  unit: string;
-  qty: number;
-  unitPriceIdr: number;
-  taxable: boolean;
-}
-
-export interface QuotationDraft {
-  quoteNo: string;
-  date: string;
-  validDays: number;
-  clientName: string;
-  clientPic: string;
-  referenceNo: string;
-  route: string;
-  containerInfo: string;
-  items: QuotationItem[];
-  applyPpnJasa: boolean;
-  notes: string;
-}
-
-export interface CompanyProfile {
-  name: string;
-  tagline: string;
-  ppjkLicense: string;
-  npwp: string;
-  address: string;
-  phone: string;
-  email: string;
-  bankInfo: string;
-  defaultPic: string;
-}
-
 export interface EximWorkspaceState {
   version: number;
   shipments: Shipment[];
-  partners: Partner[];
   hsCodes: HsCodeEntry[];
   ndpbmRates: Record<CurrencyCode, number>;
   savedCalculations: SavedCalculation[];
-  company: CompanyProfile;
-  quotation: QuotationDraft;
 }
 
 export const SHIPMENT_STATUS_ORDER: ShipmentStatus[] = [

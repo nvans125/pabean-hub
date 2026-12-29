@@ -1,6 +1,6 @@
 # Pabean Hub
 
-Aplikasi web **Export-Import** untuk **PPJK** (Pengusaha Pengurusan Jasa Kepabeanan) dan **Importir Indonesia** — lengkap dengan **Tracking Project hingga Closing / Selesai**, checklist dokumen kelengkapan **PIB**, kalkulator **Bea Masuk & PDRI**, **CBM & Kontainer**, referensi **HS Code**, direktori relasi, dan pembuat penawaran jasa PPJK.
+Aplikasi web **Export-Import** untuk **PPJK** (Pengusaha Pengurusan Jasa Kepabeanan) dan **Importir Indonesia** — lengkap dengan **Tracking Project hingga Closing / Selesai**, checklist dokumen kelengkapan **PIB**, kalkulator **Bea Masuk & PDRI**, **CBM & Kontainer**, referensi **HS Code**, serta backup/ekspor data.
 
 - **Live Demo / Web Publik:** https://pabean-eksim.cloud.run (alternatif: https://pabean-hub-578637928596.asia-southeast1.run.app)
 - **Versi PHP 8 + SQLite:** Disimpan lengkap pada branch [`php-legacy`](https://github.com/nvans125/pabean-hub/tree/php-legacy)
@@ -19,10 +19,8 @@ Aplikasi web **Export-Import** untuk **PPJK** (Pengusaha Pengurusan Jasa Kepabea
 - **Referensi HS Code (BTKI)** — Katalog contoh HS Code dengan tarif BM MFN/FTA, BMT, indikator Lartas, CRUD HS Code kustom, dan tombol **Hitung**.
 - **Kalkulator CBM & Kontainer** — Volume karton (m³), berat volumetrik Air Cargo (`÷ 6.000`), *chargeable weight* Sea LCL (`W/M`), dan utilisasi kontainer `20' GP`, `40' GP`, dan `40' HC`.
 
-### Master Data & Administrasi
-- **Direktori Relasi & Importir** — NPWP, NIB, jenis API (`API-U`/`API-P`), status MITA/AEO, kontak supplier/forwarder, dan salin NPWP satu klik.
-- **Penawaran Jasa PPJK** — Pembuat *quotation* memisahkan jasa kena PPN vs *at-cost / reimburse* lengkap dengan pratinjau A4 PDF dan salin WA.
-- **Data & Pengaturan** — Kurs pajak (NDPBM) default, profil kop perusahaan, backup/pulihkan JSON, ekspor CSV, dan muat ulang data contoh.
+### Data & Pengaturan
+- **Data & Pengaturan** — Kurs pajak (NDPBM) default, backup/pulihkan JSON, ekspor CSV, dan muat ulang data contoh.
 
 ## Arsitektur
 

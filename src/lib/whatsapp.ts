@@ -1,6 +1,6 @@
 import type { CustomsCalcResult } from './customsMath';
 import { LANE_LABEL, SHIPMENT_STATUS_LABEL } from '../types/exim';
-import type { CurrencyCode, Incoterm, QuotationDraft, Shipment } from '../types/exim';
+import type { CurrencyCode, Incoterm, Shipment } from '../types/exim';
 import { formatDateId, formatFx, formatIdr, getFreeTimeStatus } from './format';
 
 export function buildShipmentWaUpdate(shipment: Shipment): string {
@@ -96,32 +96,6 @@ export function buildDutyEstimateWaText(params: {
       : '',
     '',
     '_Catatan: Estimasi belum final, wajib validasi HS Code & NDPBM mingguan terbaru di INSW/CEISA._',
-  ];
-  return lines.filter(Boolean).join('\n');
-}
-
-export function buildQuotationWaText(draft: QuotationDraft, companyName: string): string {
-  const subtotal = draft.items.reduce((s, i) => s + i.qty * i.unitPriceIdr, 0);
-  const taxableSubtotal = draft.items
-    .filter((i) => i.taxable)
-    .reduce((s, i) => s + i.qty * i.unitPriceIdr, 0);
-  const ppn = draft.applyPpnJasa ? Math.round(taxableSubtotal * 0.11) : 0;
-  const grandTotal = subtotal + ppn;
-
-  const lines = [
-    `*PENAWARAN BIAYA JASA PPJK — ${companyName}*`,
-    `No: ${draft.quoteNo} | Tgl: ${formatDateId(draft.date)}`,
-    `Kepada: ${draft.clientName} (${draft.clientPic || '-'})`,
-    `Rute/Kontainer: ${draft.route} • ${draft.containerInfo}`,
-    `--------------------------------`,
-    ...draft.items.map(
-      (i) => `• ${i.description} (${i.qty} ${i.unit}): ${formatIdr(i.qty * i.unitPriceIdr)}`
-    ),
-    `--------------------------------`,
-    `Subtotal: ${formatIdr(subtotal)}`,
-    draft.applyPpnJasa ? `PPN Jasa (11%): ${formatIdr(ppn)}` : '',
-    `*Total Estimasi: ${formatIdr(grandTotal)}*`,
-    `Berlaku: ${draft.validDays} hari sejak tanggal penawaran.`,
   ];
   return lines.filter(Boolean).join('\n');
 }

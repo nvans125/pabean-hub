@@ -25,14 +25,14 @@ interface ShipmentDrawerProps {
   shipment: Shipment | null;
   onClose: () => void;
   onEdit: (shipment: Shipment) => void;
-  onDelete: (id: string) => void;
+  onDelete: (id: string) => Promise<boolean> | boolean | void;
   onOpenProjects?: () => void;
-  onUpdateStatus: (shipment: Shipment, status: ShipmentStatus) => void;
-  onUpdateLane: (shipment: Shipment, lane: CustomsLane) => void;
-  onTogglePaid: (shipment: Shipment) => void;
-  onToggleChecklist: (shipmentId: string, itemId: string) => void;
-  onAddChecklistItem: (shipmentId: string, label: string, required: boolean) => void;
-  onDeleteChecklistItem?: (shipmentId: string, itemId: string) => void;
+  onUpdateStatus: (shipment: Shipment, status: ShipmentStatus) => Promise<void> | void;
+  onUpdateLane: (shipment: Shipment, lane: CustomsLane) => Promise<void> | void;
+  onTogglePaid: (shipment: Shipment) => Promise<void> | void;
+  onToggleChecklist: (shipmentId: string, itemId: string) => Promise<boolean> | void;
+  onAddChecklistItem: (shipmentId: string, label: string, required: boolean) => Promise<boolean> | void;
+  onDeleteChecklistItem?: (shipmentId: string, itemId: string) => Promise<boolean> | void;
   onNotify: (msg: string) => void;
 }
 
@@ -64,11 +64,12 @@ export function ShipmentDrawer({
     onNotify(message);
   };
 
-  const handleAddDoc = (e: React.FormEvent) => {
+  const handleAddDoc = async (e: React.FormEvent) => {
     e.preventDefault();
     const label = newDocLabel.trim();
     if (!label) return;
-    onAddChecklistItem(shipment.id, label, newDocReq);
+    const ok = await onAddChecklistItem(shipment.id, label, newDocReq);
+    if (ok === false) return;
     setNewDocLabel('');
     onNotify('Item checklist ditambahkan.');
   };
@@ -371,9 +372,9 @@ export function ShipmentDrawer({
           <button
             type="button"
             className="btn btn-danger btn-sm"
-            onClick={() => {
-              onDelete(shipment.id);
-              onClose();
+            onClick={async () => {
+              const ok = await onDelete(shipment.id);
+              if (ok !== false) onClose();
             }}
           >
             <Trash2 size={14} />

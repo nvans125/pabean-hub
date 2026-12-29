@@ -17,12 +17,9 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import type {
-  CompanyProfile,
   CurrencyCode,
   EximWorkspaceState,
   HsCodeEntry,
-  Partner,
-  QuotationDraft,
   SavedCalculation,
   Shipment,
 } from '../types/exim';
@@ -35,6 +32,11 @@ export interface AuthUiState {
   authReady: boolean;
   needsBrowserFallback: boolean;
   standaloneUrl: string;
+}
+
+export interface ShipmentWriteResult {
+  id: string | null;
+  error?: string;
 }
 
 const POPUP_FALLBACK_CODES = new Set([
@@ -72,6 +74,72 @@ function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<strin
   return stripUndefinedValue(obj) as Record<string, unknown>;
 }
 
+function clampNum(value: number | undefined, minVal: number, maxVal: number): number {
+  const safe = typeof value === 'number' && Number.isFinite(value) ? value : 0;
+  return Math.min(maxVal, Math.max(minVal, safe));
+}
+
+function clampInt(value: number | undefined, minVal: number, maxVal: number): number {
+  return Math.round(clampNum(value, minVal, maxVal));
+}
+
+function safeIsoDate(value: string | undefined, fallback = ''): string {
+  const trimmed = (value ?? '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  return fallback;
+}
+
+function sanitizeProjectPayload(
+  shipment: Shipment,
+  id: string,
+  ownerId: string,
+  projectCode: string,
+  projectName: string,
+  createdAt: string,
+  updatedAt: string
+): Shipment {
+  const closedAt = shipment.status === 'DONE' ? safeIsoDate(shipment.closedAt, updatedAt) : '';
+  return {
+    ...shipment,
+    id,
+    ownerId,
+    projectCode: projectCode.slice(0, 40),
+    projectName: projectName.slice(0, 200),
+    importerName: shipment.importerName.trim().slice(0, 200),
+    targetClosingDate: safeIsoDate(shipment.targetClosingDate, ''),
+    closedAt,
+    noAju: (shipment.noAju ?? '').trim().slice(0, 64),
+    nopen: (shipment.nopen ?? '').trim().slice(0, 40),
+    nopenDate: safeIsoDate(shipment.nopenDate, ''),
+    blAwb: (shipment.blAwb ?? '').trim().slice(0, 80),
+    blDate: safeIsoDate(shipment.blDate, ''),
+    containerNo: (shipment.containerNo ?? '').trim().toUpperCase().slice(0, 40),
+    vesselFlight: (shipment.vesselFlight ?? '').trim().slice(0, 120),
+    counterpartyName: (shipment.counterpartyName ?? '').trim().slice(0, 200),
+    country: (shipment.country ?? '').trim().slice(0, 80),
+    pol: (shipment.pol ?? '').trim().slice(0, 120),
+    pod: (shipment.pod ?? '').trim().slice(0, 120),
+    commodity: (shipment.commodity ?? '').trim().slice(0, 300),
+    hsCode: (shipment.hsCode ?? '').trim().slice(0, 30),
+    packages: clampInt(shipment.packages, 0, 100000000),
+    grossWeightKg: clampNum(shipment.grossWeightKg, 0, 1000000000),
+    cbm: clampNum(shipment.cbm, 0, 10000000),
+    cifValue: clampNum(shipment.cifValue, 0, 1000000000000),
+    estimatedDutyIdr: clampNum(shipment.estimatedDutyIdr, 0, 100000000000000),
+    billingCode: (shipment.billingCode ?? '').trim().slice(0, 40),
+    billingPaid: Boolean(shipment.billingPaid),
+    eta: safeIsoDate(shipment.eta, ''),
+    dischargeDate: safeIsoDate(shipment.dischargeDate, ''),
+    freeTimeDays: clampInt(shipment.freeTimeDays, 0, 3650),
+    sppbNpeDate: safeIsoDate(shipment.sppbNpeDate, ''),
+    pic: (shipment.pic ?? '').trim().slice(0, 100),
+    notes: (shipment.notes ?? '').trim().slice(0, 2000),
+    checklist: Array.isArray(shipment.checklist) ? shipment.checklist.slice(0, 100) : [],
+    createdAt: safeIsoDate(createdAt, updatedAt),
+    updatedAt: safeIsoDate(updatedAt, getTodayIso()),
+  };
+}
+
 function scopedId(uid: string, rawId: string): string {
   const cleanUid = uid.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
   const cleanRaw = rawId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
@@ -87,7 +155,7 @@ function extractErrorMessage(err: unknown): string {
     const code = 'code' in err ? String((err as { code?: unknown }).code) : '';
     const msg = 'message' in err ? String((err as { message?: unknown }).message) : '';
     if (code === 'permission-denied') {
-      return 'Akses data ditolak (permission-denied). Silakan coba keluar lalu masuk kembali.';
+      return 'Akses data ditolak (permission-denied). Silakan keluar lalu masuk kembali, atau pastikan aturan database sudah diperbarui.';
     }
     if (code === 'unavailable' || code === 'network-request-failed') {
       return 'Koneksi ke server sedang bermasalah. Periksa jaringan Anda lalu coba lagi.';
@@ -117,6 +185,10 @@ function logFirestoreError(error: unknown, operationType: OperationTypeValue, pa
   return extractErrorMessage(error);
 }
 
+function sortProjects(list: Shipment[]): Shipment[] {
+  return [...list].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+}
+
 export function useEximStore(onNotify?: (msg: string) => void) {
   const [seedState] = useState<EximWorkspaceState>(() => createSeedState());
   const [user, setUser] = useState<User | null>(null);
@@ -128,12 +200,9 @@ export function useEximStore(onNotify?: (msg: string) => void) {
 
   // Authenticated Firestore state (no localStorage fallback!)
   const [projects, setProjects] = useState<Shipment[]>([]);
-  const [partners, setPartners] = useState<Partner[]>([]);
   const [hsCodes, setHsCodes] = useState<HsCodeEntry[]>([]);
   const [savedCalculations, setSavedCalculations] = useState<SavedCalculation[]>([]);
   const [ndpbmRates, setNdpbmRates] = useState<Record<CurrencyCode, number>>(seedState.ndpbmRates);
-  const [company, setCompany] = useState<CompanyProfile>(seedState.company);
-  const [quotation, setQuotation] = useState<QuotationDraft>(seedState.quotation);
   const [cloudLoaded, setCloudLoaded] = useState(false);
 
   // Redirect 127.0.0.1 to localhost per Firebase Auth redirect guard
@@ -160,18 +229,15 @@ export function useEximStore(onNotify?: (msg: string) => void) {
 
       if (!currentUser) {
         setProjects([]);
-        setPartners([]);
         setHsCodes([]);
         setSavedCalculations([]);
         setNdpbmRates(seedState.ndpbmRates);
-        setCompany(seedState.company);
-        setQuotation(seedState.quotation);
         setCloudLoaded(false);
         return;
       }
 
       const uid = currentUser.uid;
-      let loadedFlags = { projects: false, partners: false, hs: false, calcs: false, settings: false };
+      let loadedFlags = { projects: false, hs: false, calcs: false, settings: false };
       const markLoaded = (k: keyof typeof loadedFlags) => {
         loadedFlags = { ...loadedFlags, [k]: true };
         if (Object.values(loadedFlags).every(Boolean)) {
@@ -188,26 +254,12 @@ export function useEximStore(onNotify?: (msg: string) => void) {
         onSnapshot(
           query(collection(db, 'projects'), where('ownerId', '==', uid)),
           (snap) => {
-            const list = snap.docs.map((d) => ({ ...(d.data() as Shipment), id: d.id }));
-            list.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+            const list = sortProjects(snap.docs.map((d) => ({ ...(d.data() as Shipment), id: d.id })));
             setProjects(list);
-            setSyncError(null);
+            setSyncError((prev) => (prev?.startsWith('Sinkronisasi projects gagal:') ? null : prev));
             markLoaded('projects');
           },
           (err) => handleListenerErr(err, OperationType.LIST, 'projects')
-        )
-      );
-
-      unsubs.push(
-        onSnapshot(
-          query(collection(db, 'partners'), where('ownerId', '==', uid)),
-          (snap) => {
-            const list = snap.docs.map((d) => ({ ...(d.data() as Partner), id: d.id }));
-            list.sort((a, b) => a.name.localeCompare(b.name));
-            setPartners(list);
-            markLoaded('partners');
-          },
-          (err) => handleListenerErr(err, OperationType.LIST, 'partners')
         )
       );
 
@@ -244,12 +296,8 @@ export function useEximStore(onNotify?: (msg: string) => void) {
             if (snap.exists()) {
               const data = snap.data() as {
                 ndpbmRates?: Record<CurrencyCode, number>;
-                company?: CompanyProfile;
-                quotation?: QuotationDraft;
               };
               if (data.ndpbmRates) setNdpbmRates({ ...seedState.ndpbmRates, ...data.ndpbmRates });
-              if (data.company) setCompany({ ...seedState.company, ...data.company });
-              if (data.quotation) setQuotation({ ...seedState.quotation, ...data.quotation });
             }
             markLoaded('settings');
           },
@@ -280,7 +328,7 @@ export function useEximStore(onNotify?: (msg: string) => void) {
       const code = typeof err === 'object' && err && 'code' in err ? String((err as { code?: unknown }).code) : '';
       if (POPUP_FALLBACK_CODES.has(code)) {
         setNeedsBrowserFallback(true);
-        onNotify?.('Gunakan tautan "Buka di Browser" untuk menyelesaikan login Google.');
+        onNotify?.('Gunakan tautan "Open in Browser to Sign In" untuk menyelesaikan login Google.');
       } else {
         onNotify?.('Gagal masuk dengan Google. Coba lagi.');
       }
@@ -315,47 +363,64 @@ export function useEximStore(onNotify?: (msg: string) => void) {
       const existingCalcsById = new Map(savedCalculations.map((c) => [c.id, c]));
 
       const nextProjects: Shipment[] = [];
+      const nextHsCodes: HsCodeEntry[] = [];
+      const nextCalcs: SavedCalculation[] = [];
+
       fresh.shipments.forEach((s) => {
         const id = scopedId(uid, s.id);
         const prev = existingProjectsById.get(id);
-        const docData: Shipment = { ...s, id, ownerId: uid, createdAt: prev?.createdAt || s.createdAt };
+        const docData = sanitizeProjectPayload(
+          s,
+          id,
+          uid,
+          s.projectCode,
+          s.projectName,
+          prev?.createdAt || s.createdAt,
+          s.updatedAt
+        );
         nextProjects.push(docData);
         batch.set(doc(db, 'projects', id), stripUndefined({ ...docData }));
       });
-      fresh.partners.forEach((p) => {
-        const id = scopedId(uid, p.id);
-        batch.set(doc(db, 'partners', id), stripUndefined({ ...p, id, ownerId: uid }));
-      });
       fresh.hsCodes.forEach((h) => {
         const id = scopedId(uid, h.id);
-        batch.set(doc(db, 'hsCodes', id), stripUndefined({ ...h, id, ownerId: uid }));
+        const docData: HsCodeEntry = { ...h, id, ownerId: uid };
+        nextHsCodes.push(docData);
+        batch.set(doc(db, 'hsCodes', id), stripUndefined({ ...docData }));
       });
       fresh.savedCalculations.forEach((c) => {
         const id = scopedId(uid, c.id);
         const prev = existingCalcsById.get(id);
-        batch.set(
-          doc(db, 'calculations', id),
-          stripUndefined({ ...c, id, ownerId: uid, createdAt: prev?.createdAt || c.createdAt })
-        );
+        const docData: SavedCalculation = { ...c, id, ownerId: uid, createdAt: prev?.createdAt || c.createdAt };
+        nextCalcs.push(docData);
+        batch.set(doc(db, 'calculations', id), stripUndefined({ ...docData }));
       });
       batch.set(
         doc(db, 'workspaceSettings', uid),
         stripUndefined({
           ownerId: uid,
           ndpbmRates: fresh.ndpbmRates,
-          company: fresh.company,
-          quotation: {
-            ...fresh.quotation,
-            validDays: Math.max(1, Math.min(365, Math.round(fresh.quotation.validDays || 14))),
-          },
-        })
+        }),
+        { merge: true }
       );
       await batch.commit();
       setProjects((prev) => {
         const byId = new Map(prev.map((p) => [p.id, p]));
         nextProjects.forEach((p) => byId.set(p.id, p));
-        return Array.from(byId.values()).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+        return sortProjects(Array.from(byId.values()));
       });
+      setHsCodes((prev) => {
+        const byId = new Map(prev.map((h) => [h.id, h]));
+        nextHsCodes.forEach((h) => byId.set(h.id, h));
+        return Array.from(byId.values()).sort((a, b) => a.code.localeCompare(b.code));
+      });
+      setSavedCalculations((prev) => {
+        const byId = new Map(prev.map((c) => [c.id, c]));
+        nextCalcs.forEach((c) => byId.set(c.id, c));
+        return Array.from(byId.values())
+          .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+          .slice(0, 15);
+      });
+      setNdpbmRates(fresh.ndpbmRates);
       setSyncError(null);
       onNotify?.('Data contoh berhasil dimuat ke akun Anda.');
       return true;
@@ -368,44 +433,42 @@ export function useEximStore(onNotify?: (msg: string) => void) {
   }, [ensureSignedIn, onNotify, cloudLoaded, projects, savedCalculations]);
 
   const upsertShipment = useCallback(
-    async (shipment: Shipment): Promise<string | null> => {
+    async (shipment: Shipment): Promise<ShipmentWriteResult> => {
       const uid = await ensureSignedIn();
-      if (!uid) return null;
+      if (!uid) {
+        return { id: null, error: 'Silakan masuk dengan akun Google untuk menyimpan project.' };
+      }
       const today = getTodayIso();
       const existing = projects.find((p) => p.id === shipment.id);
       const id = existing ? existing.id : scopedId(uid, shipment.id || generateId('shp'));
       const projectCode =
         shipment.projectCode.trim() ||
         `PRJ-${today.slice(0, 4)}-${String(projects.length + 101).padStart(3, '0')}`;
-      const projectName = shipment.projectName.trim() || shipment.commodity;
-      const closedAt = shipment.status === 'DONE' ? shipment.closedAt || today : '';
+      const projectName = shipment.projectName.trim() || shipment.commodity.trim();
 
-      const payload: Shipment = {
-        ...shipment,
+      if (!projectName || !shipment.importerName.trim()) {
+        return { id: null, error: 'Nama Project dan Importir / Klien wajib diisi.' };
+      }
+
+      const payload = sanitizeProjectPayload(
+        shipment,
         id,
-        ownerId: uid,
+        uid,
         projectCode,
         projectName,
-        closedAt,
-        packages: Math.min(100000000, Math.max(0, Math.round(shipment.packages || 0))),
-        freeTimeDays: Math.min(3650, Math.max(0, Math.round(shipment.freeTimeDays || 0))),
-        containerNo: shipment.containerNo.trim().toUpperCase(),
-        createdAt: existing ? existing.createdAt || today : shipment.createdAt || today,
-        updatedAt: today,
-      };
+        existing ? existing.createdAt || today : shipment.createdAt || today,
+        today
+      );
       try {
         await setDoc(doc(db, 'projects', id), stripUndefined({ ...payload }));
-        setProjects((prev) => {
-          const rest = prev.filter((p) => p.id !== id);
-          return [payload, ...rest].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
-        });
+        setProjects((prev) => sortProjects([payload, ...prev.filter((p) => p.id !== id)]));
         setSyncError(null);
-        return id;
+        return { id };
       } catch (err) {
         const msg = logFirestoreError(err, OperationType.WRITE, `projects/${id}`);
         setSyncError(msg);
         onNotify?.(msg);
-        return null;
+        return { id: null, error: msg };
       }
     },
     [ensureSignedIn, projects, onNotify]
@@ -422,6 +485,7 @@ export function useEximStore(onNotify?: (msg: string) => void) {
         return true;
       } catch (err) {
         const msg = logFirestoreError(err, OperationType.DELETE, `projects/${id}`);
+        setSyncError(msg);
         onNotify?.(msg);
         return false;
       }
@@ -438,18 +502,22 @@ export function useEximStore(onNotify?: (msg: string) => void) {
       const updatedChecklist = target.checklist.map((item) =>
         item.id === itemId ? { ...item, checked: !item.checked } : item
       );
-      const updatedProject: Shipment = {
-        ...target,
-        ownerId: uid,
-        checklist: updatedChecklist,
-        updatedAt: getTodayIso(),
-      };
+      const updatedProject = sanitizeProjectPayload(
+        { ...target, checklist: updatedChecklist },
+        shipmentId,
+        uid,
+        target.projectCode,
+        target.projectName || target.commodity,
+        target.createdAt,
+        getTodayIso()
+      );
       try {
         await setDoc(doc(db, 'projects', shipmentId), stripUndefined({ ...updatedProject }));
         setProjects((prev) => prev.map((p) => (p.id === shipmentId ? updatedProject : p)));
         return true;
       } catch (err) {
         const msg = logFirestoreError(err, OperationType.UPDATE, `projects/${shipmentId}`);
+        setSyncError(msg);
         onNotify?.(msg);
         return false;
       }
@@ -474,20 +542,24 @@ export function useEximStore(onNotify?: (msg: string) => void) {
       }
       const updatedChecklist = [
         ...target.checklist,
-        { id: generateId('chk'), label, category, required, checked: false },
+        { id: generateId('chk'), label: label.trim(), category, required, checked: false },
       ];
-      const updatedProject: Shipment = {
-        ...target,
-        ownerId: uid,
-        checklist: updatedChecklist,
-        updatedAt: getTodayIso(),
-      };
+      const updatedProject = sanitizeProjectPayload(
+        { ...target, checklist: updatedChecklist },
+        shipmentId,
+        uid,
+        target.projectCode,
+        target.projectName || target.commodity,
+        target.createdAt,
+        getTodayIso()
+      );
       try {
         await setDoc(doc(db, 'projects', shipmentId), stripUndefined({ ...updatedProject }));
         setProjects((prev) => prev.map((p) => (p.id === shipmentId ? updatedProject : p)));
         return true;
       } catch (err) {
         const msg = logFirestoreError(err, OperationType.UPDATE, `projects/${shipmentId}`);
+        setSyncError(msg);
         onNotify?.(msg);
         return false;
       }
@@ -502,64 +574,27 @@ export function useEximStore(onNotify?: (msg: string) => void) {
       const target = projects.find((s) => s.id === shipmentId);
       if (!target) return false;
       const updatedChecklist = target.checklist.filter((c) => c.id !== itemId);
-      const updatedProject: Shipment = {
-        ...target,
-        ownerId: uid,
-        checklist: updatedChecklist,
-        updatedAt: getTodayIso(),
-      };
+      const updatedProject = sanitizeProjectPayload(
+        { ...target, checklist: updatedChecklist },
+        shipmentId,
+        uid,
+        target.projectCode,
+        target.projectName || target.commodity,
+        target.createdAt,
+        getTodayIso()
+      );
       try {
         await setDoc(doc(db, 'projects', shipmentId), stripUndefined({ ...updatedProject }));
         setProjects((prev) => prev.map((p) => (p.id === shipmentId ? updatedProject : p)));
         return true;
       } catch (err) {
         const msg = logFirestoreError(err, OperationType.UPDATE, `projects/${shipmentId}`);
+        setSyncError(msg);
         onNotify?.(msg);
         return false;
       }
     },
     [ensureSignedIn, projects, onNotify]
-  );
-
-  const upsertPartner = useCallback(
-    async (partner: Partner): Promise<boolean> => {
-      const uid = await ensureSignedIn();
-      if (!uid) return false;
-      const existing = partners.find((p) => p.id === partner.id);
-      const id = existing ? existing.id : scopedId(uid, partner.id || generateId('prt'));
-      const payload: Partner = { ...partner, id, ownerId: uid };
-      try {
-        await setDoc(doc(db, 'partners', id), stripUndefined({ ...payload }));
-        setPartners((prev) => {
-          const rest = prev.filter((p) => p.id !== id);
-          return [...rest, payload].sort((a, b) => a.name.localeCompare(b.name));
-        });
-        return true;
-      } catch (err) {
-        const msg = logFirestoreError(err, OperationType.WRITE, `partners/${id}`);
-        onNotify?.(msg);
-        return false;
-      }
-    },
-    [ensureSignedIn, partners, onNotify]
-  );
-
-  const deletePartner = useCallback(
-    async (id: string): Promise<boolean> => {
-      const uid = await ensureSignedIn();
-      if (!uid) return false;
-      if (!partners.some((p) => p.id === id)) return false;
-      try {
-        await deleteDoc(doc(db, 'partners', id));
-        setPartners((prev) => prev.filter((p) => p.id !== id));
-        return true;
-      } catch (err) {
-        const msg = logFirestoreError(err, OperationType.DELETE, `partners/${id}`);
-        onNotify?.(msg);
-        return false;
-      }
-    },
-    [ensureSignedIn, partners, onNotify]
   );
 
   const upsertHsCode = useCallback(
@@ -606,29 +641,26 @@ export function useEximStore(onNotify?: (msg: string) => void) {
     [ensureSignedIn, hsCodes, onNotify]
   );
 
-  const saveSettings = useCallback(
-    async (patch: {
-      ndpbmRates?: Record<CurrencyCode, number>;
-      company?: CompanyProfile;
-      quotation?: QuotationDraft;
-    }): Promise<boolean> => {
+  const updateNdpbmRates = useCallback(
+    async (rates: Record<CurrencyCode, number>): Promise<boolean> => {
       const uid = await ensureSignedIn();
       if (!uid) return false;
-      const nextQuotation = patch.quotation ?? quotation;
-      const merged = stripUndefined({
-        ownerId: uid,
-        ndpbmRates: patch.ndpbmRates ?? ndpbmRates,
-        company: patch.company ?? company,
-        quotation: {
-          ...nextQuotation,
-          validDays: Math.max(1, Math.min(365, Math.round(nextQuotation.validDays || 14))),
-        },
-      });
+      const sanitizedRates: Record<CurrencyCode, number> = {
+        USD: clampNum(rates.USD, 0, 10000000),
+        EUR: clampNum(rates.EUR, 0, 10000000),
+        CNY: clampNum(rates.CNY, 0, 10000000),
+        JPY: clampNum(rates.JPY, 0, 10000000),
+        SGD: clampNum(rates.SGD, 0, 10000000),
+        KRW: clampNum(rates.KRW, 0, 10000000),
+        IDR: clampNum(rates.IDR ?? 1, 0, 10000000),
+      };
       try {
-        await setDoc(doc(db, 'workspaceSettings', uid), merged);
-        if (patch.ndpbmRates) setNdpbmRates(patch.ndpbmRates);
-        if (patch.company) setCompany(patch.company);
-        if (patch.quotation) setQuotation(patch.quotation);
+        await setDoc(
+          doc(db, 'workspaceSettings', uid),
+          stripUndefined({ ownerId: uid, ndpbmRates: sanitizedRates }),
+          { merge: true }
+        );
+        setNdpbmRates(sanitizedRates);
         return true;
       } catch (err) {
         const msg = logFirestoreError(err, OperationType.WRITE, `workspaceSettings/${uid}`);
@@ -636,28 +668,7 @@ export function useEximStore(onNotify?: (msg: string) => void) {
         return false;
       }
     },
-    [ensureSignedIn, ndpbmRates, company, quotation, onNotify]
-  );
-
-  const updateNdpbmRates = useCallback(
-    async (rates: Record<CurrencyCode, number>) => {
-      await saveSettings({ ndpbmRates: rates });
-    },
-    [saveSettings]
-  );
-
-  const updateCompany = useCallback(
-    async (nextCompany: CompanyProfile) => {
-      await saveSettings({ company: nextCompany });
-    },
-    [saveSettings]
-  );
-
-  const updateQuotation = useCallback(
-    async (nextQuotation: QuotationDraft) => {
-      await saveSettings({ quotation: nextQuotation });
-    },
-    [saveSettings]
+    [ensureSignedIn, onNotify]
   );
 
   const addSavedCalculation = useCallback(
@@ -671,7 +682,7 @@ export function useEximStore(onNotify?: (msg: string) => void) {
         ...calc,
         id,
         ownerId: uid,
-        createdAt: existing ? existing.createdAt || today : calc.createdAt || today,
+        createdAt: existing ? existing.createdAt || today : safeIsoDate(calc.createdAt, today),
       };
       try {
         await setDoc(doc(db, 'calculations', id), stripUndefined({ ...payload }));
@@ -720,55 +731,62 @@ export function useEximStore(onNotify?: (msg: string) => void) {
         const batch = writeBatch(db);
         const today = getTodayIso();
         const existingProjectsById = new Map(projects.map((p) => [p.id, p]));
-        const existingPartnersById = new Set(partners.map((p) => p.id));
         const existingHsById = new Set(hsCodes.map((h) => h.id));
+
+        const nextProjects: Shipment[] = [];
+        const nextHsCodes: HsCodeEntry[] = [];
 
         (next.shipments ?? []).forEach((s, idx) => {
           const raw = s.id || generateId('shp');
           const prev = existingProjectsById.get(raw);
           const id = prev ? prev.id : scopedId(uid, raw);
           const existingScoped = prev ?? existingProjectsById.get(id);
-          batch.set(
-            doc(db, 'projects', id),
-            stripUndefined({
-              ...s,
-              id,
-              ownerId: uid,
-              projectCode: s.projectCode || `PRJ-${today.slice(0, 4)}-${String(idx + 101).padStart(3, '0')}`,
-              projectName: s.projectName || s.commodity || s.importerName || 'Project',
-              targetClosingDate: s.targetClosingDate ?? '',
-              closedAt: s.closedAt ?? '',
-              packages: Math.min(100000000, Math.max(0, Math.round(s.packages || 0))),
-              freeTimeDays: Math.min(3650, Math.max(0, Math.round(s.freeTimeDays || 0))),
-              createdAt: existingScoped?.createdAt || s.createdAt || today,
-              updatedAt: s.updatedAt || today,
-            })
+          const docData = sanitizeProjectPayload(
+            s,
+            id,
+            uid,
+            s.projectCode || `PRJ-${today.slice(0, 4)}-${String(idx + 101).padStart(3, '0')}`,
+            s.projectName || s.commodity || s.importerName || 'Project',
+            existingScoped?.createdAt || s.createdAt || today,
+            s.updatedAt || today
           );
-        });
-        (next.partners ?? []).forEach((p) => {
-          const raw = p.id || generateId('prt');
-          const id = existingPartnersById.has(raw) ? raw : scopedId(uid, raw);
-          batch.set(doc(db, 'partners', id), stripUndefined({ ...p, id, ownerId: uid }));
+          nextProjects.push(docData);
+          batch.set(doc(db, 'projects', id), stripUndefined({ ...docData }));
         });
         (next.hsCodes ?? []).forEach((h) => {
           const raw = h.id || generateId('hs');
           const id = existingHsById.has(raw) ? raw : scopedId(uid, raw);
-          batch.set(doc(db, 'hsCodes', id), stripUndefined({ ...h, id, ownerId: uid }));
+          const docData: HsCodeEntry = { ...h, id, ownerId: uid };
+          nextHsCodes.push(docData);
+          batch.set(doc(db, 'hsCodes', id), stripUndefined({ ...docData }));
         });
-        const nextQuotation = next.quotation ?? seedState.quotation;
+        const nextRates = next.ndpbmRates ?? seedState.ndpbmRates;
         batch.set(
           doc(db, 'workspaceSettings', uid),
           stripUndefined({
             ownerId: uid,
-            ndpbmRates: next.ndpbmRates ?? seedState.ndpbmRates,
-            company: next.company ?? seedState.company,
-            quotation: {
-              ...nextQuotation,
-              validDays: Math.max(1, Math.min(365, Math.round(nextQuotation.validDays || 14))),
-            },
-          })
+            ndpbmRates: nextRates,
+          }),
+          { merge: true }
         );
         await batch.commit();
+        if (nextProjects.length > 0) {
+          setProjects((prev) => {
+            const byId = new Map(prev.map((p) => [p.id, p]));
+            nextProjects.forEach((p) => byId.set(p.id, p));
+            return sortProjects(Array.from(byId.values()));
+          });
+        }
+        if (nextHsCodes.length > 0) {
+          setHsCodes((prev) => {
+            const byId = new Map(prev.map((h) => [h.id, h]));
+            nextHsCodes.forEach((h) => byId.set(h.id, h));
+            return Array.from(byId.values()).sort((a, b) => a.code.localeCompare(b.code));
+          });
+        }
+        if (next.ndpbmRates) {
+          setNdpbmRates({ ...seedState.ndpbmRates, ...next.ndpbmRates });
+        }
         setSyncError(null);
         return true;
       } catch (err) {
@@ -778,7 +796,7 @@ export function useEximStore(onNotify?: (msg: string) => void) {
         return false;
       }
     },
-    [ensureSignedIn, seedState, cloudLoaded, onNotify, projects, partners, hsCodes]
+    [ensureSignedIn, seedState, cloudLoaded, onNotify, projects, hsCodes]
   );
 
   // Logged-out visitors see read-only showcase data; logged-in users see live Firestore state
@@ -786,12 +804,9 @@ export function useEximStore(onNotify?: (msg: string) => void) {
     ? {
         version: 1,
         shipments: projects,
-        partners,
         hsCodes: hsCodes.length > 0 ? hsCodes : seedState.hsCodes,
         ndpbmRates,
         savedCalculations,
-        company,
-        quotation,
       }
     : seedState;
 
@@ -816,15 +831,11 @@ export function useEximStore(onNotify?: (msg: string) => void) {
     toggleChecklistItem,
     addChecklistItem,
     deleteChecklistItem,
-    upsertPartner,
-    deletePartner,
     upsertHsCode,
     deleteHsCode,
     updateNdpbmRates,
     addSavedCalculation,
     deleteSavedCalculation,
-    updateCompany,
-    updateQuotation,
     importFullState,
     resetToSeed: seedDemoIntoAccount,
   };

@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Search, Ship, Users, X } from 'lucide-react';
-import type { HsCodeEntry, NavTab, Partner, Shipment } from '../types/exim';
+import { BookOpen, Search, Ship, X } from 'lucide-react';
+import type { HsCodeEntry, Shipment } from '../types/exim';
 
 interface CommandPaletteProps {
   onClose: () => void;
   shipments: Shipment[];
   hsCodes: HsCodeEntry[];
-  partners: Partner[];
   onOpenShipment: (shipment: Shipment) => void;
-  onNavigate: (tab: NavTab) => void;
   onUseHsCode: (hs: HsCodeEntry) => void;
 }
 
@@ -16,9 +14,7 @@ export function CommandPalette({
   onClose,
   shipments,
   hsCodes,
-  partners,
   onOpenShipment,
-  onNavigate,
   onUseHsCode,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
@@ -59,13 +55,6 @@ export function CommandPalette({
       .slice(0, 4);
   }, [q, hsCodes]);
 
-  const matchedPartners = useMemo(() => {
-    if (!q) return [];
-    return partners
-      .filter((p) => [p.name, p.pic, p.city, p.country, p.npwp ?? ''].join(' ').toLowerCase().includes(q))
-      .slice(0, 3);
-  }, [q, partners]);
-
   return (
     <div className="overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label="Pencarian cepat">
       <div className="cmd-modal" onClick={(e) => e.stopPropagation()}>
@@ -75,7 +64,7 @@ export function CommandPalette({
             ref={inputRef}
             id="cmd-search-input"
             className="cmd-input"
-            placeholder="Cari No. Aju, B/L, Kontainer, HS Code, atau Importir..."
+            placeholder="Cari Project, No. Aju, B/L, Kontainer, HS Code, atau Importir..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -116,7 +105,7 @@ export function CommandPalette({
           )}
 
           {matchedHs.length > 0 && (
-            <div style={{ marginBottom: 8 }}>
+            <div>
               <div className="nav-group-label" style={{ paddingTop: 6, color: '#64768c' }}>
                 HS Code (Klik untuk Hitung Pajak)
               </div>
@@ -142,34 +131,7 @@ export function CommandPalette({
             </div>
           )}
 
-          {matchedPartners.length > 0 && (
-            <div>
-              <div className="nav-group-label" style={{ paddingTop: 6, color: '#64768c' }}>
-                Relasi &amp; Importir
-              </div>
-              {matchedPartners.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="cmd-item"
-                  onClick={() => {
-                    onNavigate('partners');
-                    onClose();
-                  }}
-                >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                    <Users size={15} color="#43566d" />
-                    <span className="truncate">
-                      <strong>{p.name}</strong> • {p.city}
-                    </span>
-                  </span>
-                  <span className="badge badge-slate">{p.type}</span>
-                </button>
-              ))}
-            </div>
-          )}
-
-          {matchedShipments.length === 0 && matchedHs.length === 0 && matchedPartners.length === 0 && (
+          {matchedShipments.length === 0 && matchedHs.length === 0 && (
             <div className="empty-state" style={{ padding: '28px 16px' }}>
               <p className="text-sm">Tidak ada hasil untuk &ldquo;{query}&rdquo;.</p>
             </div>

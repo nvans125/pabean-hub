@@ -6,8 +6,8 @@ import { generateId } from '../lib/format';
 interface HsCodeViewProps {
   hsCodes: HsCodeEntry[];
   onUseInCalculator: (entry: HsCodeEntry) => void;
-  onSaveHsCode: (entry: HsCodeEntry) => void;
-  onDeleteHsCode: (id: string) => void;
+  onSaveHsCode: (entry: HsCodeEntry) => Promise<boolean> | boolean | void;
+  onDeleteHsCode: (id: string) => Promise<void> | void;
   onNotify: (msg: string) => void;
 }
 
@@ -46,10 +46,10 @@ export function HsCodeView({
     });
   }, [hsCodes, query, lartasOnly]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!code.trim() || !description.trim()) return;
-    onSaveHsCode({
+    const ok = await onSaveHsCode({
       id: generateId('hs'),
       code: code.trim(),
       description: description.trim(),
@@ -70,12 +70,13 @@ export function HsCodeView({
       notes: notes.trim(),
       isCustom: true,
     });
+    if (ok === false) return;
     setModalOpen(false);
     setCode('');
     setDescription('');
     setLartasText('');
     setNotes('');
-    onNotify('HS Code disimpan ke katalog lokal.');
+    onNotify('HS Code disimpan.');
   };
 
   return (

@@ -32,6 +32,7 @@ import {
   getTodayIso,
 } from '../lib/format';
 import { buildMissingDocsWaMessage, buildShipmentWaUpdate } from '../lib/whatsapp';
+import type { ShipmentWriteResult } from '../hooks/useEximStore';
 import { FreeTimeBadge, LaneBadge, StatusBadge } from './StatusBadge';
 
 interface ProjectsViewProps {
@@ -39,7 +40,7 @@ interface ProjectsViewProps {
   defaultPic: string;
   isEmptyAccount: boolean;
   onSeedDemo: () => Promise<boolean> | void;
-  onUpsertShipment: (shipment: Shipment) => Promise<string | null> | string | null | void;
+  onUpsertShipment: (shipment: Shipment) => Promise<ShipmentWriteResult>;
   onEditShipment: (shipment: Shipment) => void;
   onDeleteShipment: (id: string) => Promise<boolean> | void;
   onToggleChecklist: (shipmentId: string, itemId: string) => Promise<boolean> | void;
@@ -191,13 +192,16 @@ export function ProjectsView({
       updatedAt: today,
     };
     try {
-      const savedId = await onUpsertShipment(created);
-      if (!savedId) {
-        setCreateError('Gagal menyimpan project. Pastikan Anda sudah masuk akun Google dan coba lagi.');
+      const res = await onUpsertShipment(created);
+      if (!res.id) {
+        setCreateError(
+          res.error || 'Gagal menyimpan project. Pastikan Anda sudah masuk akun Google dan coba lagi.'
+        );
         return;
       }
       setTab('active');
-      setSelectedId(savedId);
+      setQuery('');
+      setSelectedId(res.id);
       setCreateOpen(false);
       setPrjName('');
       setPrjCode('');
@@ -225,13 +229,13 @@ export function ProjectsView({
       ) {
         return;
       }
-      const ok = await onUpsertShipment({ ...s, status: 'DONE', closedAt: getTodayIso() });
-      if (!ok) return;
+      const res = await onUpsertShipment({ ...s, status: 'DONE', closedAt: getTodayIso() });
+      if (!res.id) return;
       setTab('closed');
       onNotify('Project ditandai Closing / Selesai.');
     } else {
-      const ok = await onUpsertShipment({ ...s, status: 'RELEASED', closedAt: '' });
-      if (!ok) return;
+      const res = await onUpsertShipment({ ...s, status: 'RELEASED', closedAt: '' });
+      if (!res.id) return;
       setTab('active');
       onNotify('Project dibuka kembali.');
     }
@@ -476,12 +480,13 @@ export function ProjectsView({
                               key={st}
                               type="button"
                               className={`step-node ${completed ? 'completed' : ''} ${current ? 'current' : ''}`}
-                              onClick={() => {
-                                onUpsertShipment({
+                              onClick={async () => {
+                                const res = await onUpsertShipment({
                                   ...selected,
                                   status: st,
                                   closedAt: st === 'DONE' ? getTodayIso() : '',
                                 });
+                                if (!res.id) return;
                                 onNotify(
                                   st === 'DONE'
                                     ? 'Project ditandai Closing / Selesai.'
@@ -728,9 +733,10 @@ export function ProjectsView({
                       <button
                         type="button"
                         className="btn btn-danger btn-sm"
-                        onClick={() => {
+                        onClick={async () => {
                           if (window.confirm('Hapus project ini beserta seluruh checklist dokumen PIB-nya?')) {
-                            onDeleteShipment(selected.id);
+                            const ok = await onDeleteShipment(selected.id);
+                            if (ok === false) return;
                             onNotify('Project dihapus.');
                           }
                         }}
@@ -759,7 +765,12 @@ export function ProjectsView({
       {createOpen && (
         <div
           className="overlay"
-          onClick={() => setCreateOpen(false)}
+          onClick={() => {
+            if (!isSubmitting) {
+              setCreateError(null);
+              setCreateOpen(false);
+            }
+          }}
           role="dialog"
           aria-modal="true"
           aria-label="Buat Project Baru"
@@ -780,7 +791,11 @@ export function ProjectsView({
               <button
                 type="button"
                 className="btn btn-ghost btn-icon"
-                onClick={() => setCreateOpen(false)}
+                disabled={isSubmitting}
+                onClick={() => {
+                  setCreateError(null);
+                  setCreateOpen(false);
+                }}
                 aria-label="Tutup"
               >
                 <X size={18} />
@@ -798,6 +813,7 @@ export function ProjectsView({
                   id="new-prj-name"
                   className="input"
                   required
+                  maxLength={200}
                   placeholder="mis. Impor Mesin CNC Cikarang Batch 2"
                   value={prjName}
                   onChange={(e) => setPrjName(e.target.value)}
@@ -810,6 +826,7 @@ export function ProjectsView({
                     id="new-prj-imp"
                     className="input"
                     required
+                    maxLength={200}
                     placeholder="PT Nama Perusahaan"
                     value={importerName}
                     onChange={(e) => setImporterName(e.target.value)}
@@ -820,6 +837,7 @@ export function ProjectsView({
                   <input
                     id="new-prj-code"
                     className="input mono"
+                    maxLength={40}
                     placeholder="Otomatis jika dikosongkan"
                     value={prjCode}
                     onChange={(e) => setPrjCode(e.target.value)}
@@ -853,7 +871,13 @@ export function ProjectsView({
                 </div>
                 <div className="field">
                   <label className="field-label">PIC</label>
-                  <input className="input" value={pic} onChange={(e) => setPic(e.target.value)} />
+                  <input
+                    className="input"
+                    maxLength={100}
+                    placeholder="Nama PIC"
+                    value={pic}
+                    onChange={(e) => setPic(e.target.value)}
+                  />
                 </div>
               </div>
               <div className="field">
@@ -875,6 +899,7 @@ export function ProjectsView({
                   <label className="field-label">No. B/L / AWB (Opsional)</label>
                   <input
                     className="input mono"
+                    maxLength={80}
                     value={blAwb}
                     onChange={(e) => setBlAwb(e.target.value)}
                   />
@@ -883,6 +908,7 @@ export function ProjectsView({
                   <label className="field-label">No. Kontainer (Opsional)</label>
                   <input
                     className="input mono"
+                    maxLength={40}
                     value={containerNo}
                     onChange={(e) => setContainerNo(e.target.value)}
                   />
@@ -892,6 +918,7 @@ export function ProjectsView({
                 <label className="field-label">Catatan Awal</label>
                 <textarea
                   className="textarea"
+                  maxLength={2000}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                 />

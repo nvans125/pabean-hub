@@ -15,8 +15,6 @@ import { ChecklistView } from './components/ChecklistView';
 import { CalculatorView } from './components/CalculatorView';
 import { HsCodeView } from './components/HsCodeView';
 import { CbmView } from './components/CbmView';
-import { PartnersView } from './components/PartnersView';
-import { QuotationView } from './components/QuotationView';
 import { SettingsView } from './components/SettingsView';
 
 const TAB_TITLES: Record<NavTab, string> = {
@@ -27,8 +25,6 @@ const TAB_TITLES: Record<NavTab, string> = {
   calculator: 'Kalkulator Bea Masuk & PDRI',
   hscode: 'Referensi HS Code',
   cbm: 'CBM & Kontainer',
-  partners: 'Relasi & Importir',
-  quotation: 'Penawaran Jasa PPJK',
   settings: 'Data & Pengaturan',
 };
 
@@ -214,7 +210,7 @@ export default function App() {
           {activeTab === 'projects' && (
             <ProjectsView
               shipments={state.shipments}
-              defaultPic={state.company.defaultPic}
+              defaultPic=""
               isEmptyAccount={store.isEmptyAccount}
               onSeedDemo={store.seedDemoIntoAccount}
               onUpsertShipment={store.upsertShipment}
@@ -261,9 +257,9 @@ export default function App() {
               hsCodes={state.hsCodes}
               onUseInCalculator={handleUseHsCode}
               onSaveHsCode={store.upsertHsCode}
-              onDeleteHsCode={(id) => {
-                store.deleteHsCode(id);
-                notify('HS Code dihapus.');
+              onDeleteHsCode={async (id) => {
+                const ok = await store.deleteHsCode(id);
+                if (ok) notify('HS Code dihapus.');
               }}
               onNotify={notify}
             />
@@ -271,31 +267,9 @@ export default function App() {
 
           {activeTab === 'cbm' && <CbmView />}
 
-          {activeTab === 'partners' && (
-            <PartnersView
-              partners={state.partners}
-              onSavePartner={store.upsertPartner}
-              onDeletePartner={(id) => {
-                store.deletePartner(id);
-                notify('Data relasi dihapus.');
-              }}
-              onNotify={notify}
-            />
-          )}
-
-          {activeTab === 'quotation' && (
-            <QuotationView
-              company={state.company}
-              draft={state.quotation}
-              onUpdateDraft={store.updateQuotation}
-              onNotify={notify}
-            />
-          )}
-
           {activeTab === 'settings' && (
             <SettingsView
               state={state}
-              onUpdateCompany={store.updateCompany}
               onUpdateNdpbm={store.updateNdpbmRates}
               onImportState={store.importFullState}
               onResetSeed={store.resetToSeed}
@@ -309,26 +283,30 @@ export default function App() {
         shipment={selectedShipment}
         onClose={() => setSelectedShipmentId(null)}
         onEdit={handleEditShipment}
-        onDelete={(id) => {
-          store.deleteShipment(id);
-          notify('Shipment dihapus.');
+        onDelete={async (id) => {
+          const ok = await store.deleteShipment(id);
+          if (ok) notify('Shipment dihapus.');
+          return ok;
         }}
         onOpenProjects={() => setActiveTab('projects')}
-        onUpdateStatus={(s, status) => {
-          store.upsertShipment({
+        onUpdateStatus={async (s, status) => {
+          const res = await store.upsertShipment({
             ...s,
             status,
             closedAt: status === 'DONE' ? s.closedAt || getTodayIso() : '',
           });
-          notify('Status shipment diperbarui.');
+          if (res.id) notify('Status shipment diperbarui.');
         }}
-        onUpdateLane={(s, lane) => {
-          store.upsertShipment({ ...s, lane });
-          notify('Jalur kepabeanan diperbarui.');
+        onUpdateLane={async (s, lane) => {
+          const res = await store.upsertShipment({ ...s, lane });
+          if (res.id) notify('Jalur kepabeanan diperbarui.');
         }}
-        onTogglePaid={(s) => {
-          store.upsertShipment({ ...s, billingPaid: !s.billingPaid });
-          notify(!s.billingPaid ? 'Billing ditandai Lunas.' : 'Status billing diubah ke Belum Lunas.');
+        onTogglePaid={async (s) => {
+          const nextPaid = !s.billingPaid;
+          const res = await store.upsertShipment({ ...s, billingPaid: nextPaid });
+          if (res.id) {
+            notify(nextPaid ? 'Billing ditandai Lunas.' : 'Status billing diubah ke Belum Lunas.');
+          }
         }}
         onToggleChecklist={store.toggleChecklistItem}
         onAddChecklistItem={store.addChecklistItem}
@@ -339,15 +317,15 @@ export default function App() {
       {formOpen && (
         <ShipmentFormModal
           initial={editingShipment}
-          defaultPic={state.company.defaultPic}
+          defaultPic=""
           onClose={() => setFormOpen(false)}
           onSave={async (shipment) => {
-            const savedId = await store.upsertShipment(shipment);
-            if (!savedId) return false;
+            const res = await store.upsertShipment(shipment);
+            if (!res.id) return { ok: false, error: res.error };
             setFormOpen(false);
-            setSelectedShipmentId(savedId);
+            setSelectedShipmentId(res.id);
             notify(editingShipment ? 'Perubahan shipment disimpan.' : 'Shipment baru ditambahkan.');
-            return true;
+            return { ok: true };
           }}
         />
       )}
@@ -357,9 +335,7 @@ export default function App() {
           onClose={() => setCmdOpen(false)}
           shipments={state.shipments}
           hsCodes={state.hsCodes}
-          partners={state.partners}
           onOpenShipment={(s) => setSelectedShipmentId(s.id)}
-          onNavigate={setActiveTab}
           onUseHsCode={handleUseHsCode}
         />
       )}

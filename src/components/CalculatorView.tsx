@@ -31,8 +31,8 @@ interface CalculatorViewProps {
   ndpbmRates: Record<CurrencyCode, number>;
   savedCalculations: SavedCalculation[];
   initialHsCode: HsCodeEntry | null;
-  onSaveCalculation: (calc: SavedCalculation) => void;
-  onDeleteCalculation: (id: string) => void;
+  onSaveCalculation: (calc: SavedCalculation) => Promise<boolean> | boolean | void;
+  onDeleteCalculation: (id: string) => Promise<boolean> | void;
   onNotify: (msg: string) => void;
 }
 
@@ -181,8 +181,8 @@ export function CalculatorView({
     onNotify('Ringkasan estimasi Bea Masuk & Landed Cost disalin (format WA).');
   };
 
-  const handleSaveSnapshot = () => {
-    onSaveCalculation({
+  const handleSaveSnapshot = async () => {
+    const ok = await onSaveCalculation({
       id: generateId('calc'),
       title: title.trim() || `Kalkulasi ${getTodayIso()}`,
       createdAt: getTodayIso(),
@@ -194,7 +194,8 @@ export function CalculatorView({
       ftaApplied: useFta,
       savingsIdr: result.savingsIdr,
     });
-    onNotify('Hasil kalkulasi disimpan ke riwayat lokal.');
+    if (ok === false) return;
+    onNotify('Hasil kalkulasi disimpan.');
   };
 
   const mfnBarPct = 100;

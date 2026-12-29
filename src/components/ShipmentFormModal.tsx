@@ -18,7 +18,7 @@ import { generateId, getTodayIso } from '../lib/format';
 interface ShipmentFormModalProps {
   initial?: Shipment | null;
   defaultPic: string;
-  onSave: (shipment: Shipment) => Promise<boolean | void> | boolean | void;
+  onSave: (shipment: Shipment) => Promise<{ ok: boolean; error?: string }>;
   onClose: () => void;
 }
 
@@ -122,8 +122,8 @@ export function ShipmentFormModal({
       grossWeightKg: initial?.grossWeightKg ?? 0,
       cbm: initial?.cbm ?? 0,
       currency,
-      cifValue: Number(cifValue) || 0,
-      estimatedDutyIdr: Number(estimatedDutyIdr) || 0,
+      cifValue: Math.max(0, Number(cifValue) || 0),
+      estimatedDutyIdr: Math.max(0, Number(estimatedDutyIdr) || 0),
       billingCode: billingCode.trim(),
       billingPaid,
       eta,
@@ -139,9 +139,9 @@ export function ShipmentFormModal({
       updatedAt: today,
     };
     try {
-      const ok = await onSave(shipment);
-      if (ok === false) {
-        setSaveError('Gagal menyimpan data. Pastikan Anda sudah masuk akun Google dan coba lagi.');
+      const res = await onSave(shipment);
+      if (!res.ok) {
+        setSaveError(res.error || 'Gagal menyimpan data. Pastikan Anda sudah masuk akun Google dan coba lagi.');
       }
     } catch {
       setSaveError('Terjadi kesalahan saat menyimpan data. Silakan coba lagi.');
