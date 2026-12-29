@@ -84,7 +84,7 @@ service cloud.firestore {
     }
 
     function optIsoDate(data, key) {
-      return !(key in data) || (data[key] is string && data[key].matches('^$|^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'));
+      return !(key in data) || (data[key] is string && (data[key] == '' || validIsoDate(data[key])));
     }
 
     function optStr(data, key, maxLen) {
@@ -96,7 +96,7 @@ service cloud.firestore {
     }
 
     function optInt(data, key, minVal, maxVal) {
-      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal && math.floor(data[key]) == data[key]);
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
     }
 
     function optBool(data, key) {
@@ -246,9 +246,9 @@ service cloud.firestore {
       allow get: if isDocOwner();
       allow list: if isListOwner();
       allow create: if isAuthenticated()
-        && isValidProject(request.resource.data)
-        && request.resource.data.get('ownerId', '') == request.auth.uid
-        && request.resource.data.get('id', '') == projectId;
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.id == projectId
+        && isValidProject(request.resource.data);
       allow update: if isDocOwner()
         && areImmutableFieldsUnchanged(['ownerId', 'id', 'createdAt'])
         && isValidProject(request.resource.data);
@@ -259,9 +259,9 @@ service cloud.firestore {
       allow get: if isDocOwner();
       allow list: if isListOwner();
       allow create: if isAuthenticated()
-        && isValidHsCode(request.resource.data)
-        && request.resource.data.get('ownerId', '') == request.auth.uid
-        && request.resource.data.get('id', '') == hsId;
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.id == hsId
+        && isValidHsCode(request.resource.data);
       allow update: if isDocOwner()
         && areImmutableFieldsUnchanged(['ownerId', 'id'])
         && isValidHsCode(request.resource.data);
@@ -272,9 +272,9 @@ service cloud.firestore {
       allow get: if isDocOwner();
       allow list: if isListOwner();
       allow create: if isAuthenticated()
-        && isValidCalculation(request.resource.data)
-        && request.resource.data.get('ownerId', '') == request.auth.uid
-        && request.resource.data.get('id', '') == calcId;
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.id == calcId
+        && isValidCalculation(request.resource.data);
       allow update: if isDocOwner()
         && areImmutableFieldsUnchanged(['ownerId', 'id', 'createdAt'])
         && isValidCalculation(request.resource.data);
