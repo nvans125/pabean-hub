@@ -23,6 +23,40 @@ final class CompanyRules
         'MITA_AEO' => 'MITA / AEO',
     ];
 
+    public const BC25_LANE_LABELS = [
+        'BELUM' => 'Belum Penjaluran',
+        'HIJAU' => 'SPPB',
+        'KUNING' => 'SPJK',
+        'MERAH' => 'SPJM',
+    ];
+
+    public static function laneLabel(string $lane, ?string $docType = null): string
+    {
+        if ($docType === 'BC 2.3' && ($lane === 'HIJAU' || $lane === 'BELUM')) {
+            return 'SPPB';
+        }
+        if ($docType === 'BC 2.5') {
+            return self::BC25_LANE_LABELS[$lane] ?? (self::LANE_LABELS[$lane] ?? $lane);
+        }
+        return self::LANE_LABELS[$lane] ?? $lane;
+    }
+
+    public static function normalizeLaneForDoc(string $docType, string $lane): string
+    {
+        if ($docType === 'BC 2.3') {
+            return 'HIJAU';
+        }
+        return in_array($lane, ['BELUM', 'HIJAU', 'KUNING', 'MERAH', 'MITA_AEO'], true) ? $lane : 'BELUM';
+    }
+
+    public static function normalizeIncotermForDoc(string $docType, string $incoterm): string
+    {
+        if ($docType === 'BC 2.5') {
+            return 'CIF';
+        }
+        return in_array($incoterm, ['FOB', 'CIF', 'CFR', 'EXW', 'DAP', 'DDP'], true) ? $incoterm : 'FOB';
+    }
+
     public static function companies(): array
     {
         return [

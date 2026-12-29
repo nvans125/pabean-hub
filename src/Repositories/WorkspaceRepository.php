@@ -169,7 +169,7 @@ final class WorkspaceRepository
                 'origin_country' => trim((string) ($data['origin_country'] ?? '')),
                 'pol' => trim((string) ($data['pol'] ?? '')),
                 'pod' => trim((string) ($data['pod'] ?? 'Tanjung Priok, ID')) ?: 'Tanjung Priok, ID',
-                'incoterm' => self::enumOr($data['incoterm'] ?? 'FOB', ['FOB', 'CIF', 'CFR', 'EXW', 'DAP', 'DDP'], 'FOB'),
+                'incoterm' => CompanyRules::normalizeIncotermForDoc($optSpec['doc_type'], (string) ($data['incoterm'] ?? 'FOB')),
                 'commodity' => trim((string) ($data['commodity'] ?? '')) ?: $projectName,
                 'hs_code' => trim((string) ($data['hs_code'] ?? '')),
                 'currency' => strtoupper(trim((string) ($data['currency'] ?? 'USD'))) ?: 'USD',
@@ -181,7 +181,7 @@ final class WorkspaceRepository
                 'discharge_date' => self::nullDate($data['discharge_date'] ?? null),
                 'free_time_days' => max(0, (int) ($data['free_time_days'] ?? 7)),
                 'target_closing_date' => self::nullDate($data['target_closing_date'] ?? null),
-                'lane' => self::enumOr($data['lane'] ?? 'BELUM', ['BELUM', 'HIJAU', 'KUNING', 'MERAH', 'MITA_AEO'], 'BELUM'),
+                'lane' => CompanyRules::normalizeLaneForDoc($optSpec['doc_type'], (string) ($data['lane'] ?? 'BELUM')),
                 'stage' => self::enumOr($data['stage'] ?? 'PERSIAPAN', CompanyRules::STAGE_ORDER, 'PERSIAPAN'),
                 'notes' => trim((string) ($data['notes'] ?? '')),
             ]);
@@ -296,20 +296,24 @@ final class WorkspaceRepository
             'origin_country' => trim((string) ($data['origin_country'] ?? $existing['origin_country'])),
             'pol' => trim((string) ($data['pol'] ?? $existing['pol'])),
             'pod' => trim((string) ($data['pod'] ?? $existing['pod'])),
-            'incoterm' => self::enumOr($data['incoterm'] ?? $existing['incoterm'], ['FOB', 'CIF', 'CFR', 'EXW', 'DAP', 'DDP'], $existing['incoterm']),
+            'incoterm' => CompanyRules::normalizeIncotermForDoc((string) $existing['doc_type'], (string) ($data['incoterm'] ?? $existing['incoterm'])),
             'commodity' => trim((string) ($data['commodity'] ?? $existing['commodity'])),
             'hs_code' => trim((string) ($data['hs_code'] ?? $existing['hs_code'])),
             'currency' => strtoupper(trim((string) ($data['currency'] ?? $existing['currency']))) ?: 'USD',
             'cif_value' => max(0.0, (float) ($data['cif_value'] ?? $existing['cif_value'])),
             'estimated_duty_idr' => max(0.0, (float) ($data['estimated_duty_idr'] ?? $existing['estimated_duty_idr'])),
-            'billing_code' => trim((string) ($data['billing_code'] ?? $existing['billing_code'])),
-            'billing_paid' => array_key_exists('billing_paid', $data) ? (!empty($data['billing_paid']) ? 1 : 0) : (int) $existing['billing_paid'],
+            'billing_code' => $existing['doc_type'] === 'BC 2.3'
+                ? ''
+                : trim((string) ($data['billing_code'] ?? $existing['billing_code'])),
+            'billing_paid' => $existing['doc_type'] === 'BC 2.3'
+                ? 0
+                : (array_key_exists('billing_paid', $data) ? (!empty($data['billing_paid']) ? 1 : 0) : (int) $existing['billing_paid']),
             'eta_date' => self::nullDate($data['eta_date'] ?? $existing['eta_date']),
             'discharge_date' => self::nullDate($data['discharge_date'] ?? $existing['discharge_date']),
             'free_time_days' => max(0, (int) ($data['free_time_days'] ?? $existing['free_time_days'])),
             'target_closing_date' => self::nullDate($data['target_closing_date'] ?? $existing['target_closing_date']),
             'closed_at' => $closedAt,
-            'lane' => self::enumOr($data['lane'] ?? $existing['lane'], ['BELUM', 'HIJAU', 'KUNING', 'MERAH', 'MITA_AEO'], $existing['lane']),
+            'lane' => CompanyRules::normalizeLaneForDoc((string) $existing['doc_type'], (string) ($data['lane'] ?? $existing['lane'])),
             'stage' => $stage,
             'notes' => trim((string) ($data['notes'] ?? $existing['notes'] ?? '')),
         ]);

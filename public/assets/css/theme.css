@@ -182,61 +182,185 @@ body {
   color: #fff;
 }
 
-/* Sequential 6-step workflow stepper */
-.flow-stepper {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 4px;
-  overflow-x: auto;
-  padding: 4px 0;
+/* Sequential Project Pipeline Stepper */
+.pipeline-card {
+  padding: 0.9rem 1rem 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
 }
 
-.flow-step {
-  flex: 1;
-  min-width: 82px;
-  border: none;
+.pipeline-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+
+.pipeline-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #43566d;
+}
+
+.pipeline-stage-badge {
+  background: var(--teal-50);
+  color: var(--teal-700);
+  border: 1px solid rgba(13, 115, 119, 0.2);
+}
+
+.pipeline-track {
+  display: flex;
+  align-items: flex-start;
+  overflow-x: auto;
+  padding: 0.2rem 0.1rem 0.35rem;
+  scrollbar-width: thin;
+}
+
+.pipeline-step-wrap {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 96px;
+  display: flex;
+  justify-content: center;
+}
+
+.pipeline-step-wrap::before,
+.pipeline-step-wrap::after {
+  content: '';
+  position: absolute;
+  top: 21px;
+  height: 2.5px;
+  background-color: #d7dfe8;
+  z-index: 0;
+  transition: background-color 0.2s ease;
+}
+
+.pipeline-step-wrap::before {
+  left: 0;
+  right: 50%;
+}
+
+.pipeline-step-wrap::after {
+  left: 50%;
+  right: 0;
+}
+
+.pipeline-step-wrap:first-child::before,
+.pipeline-step-wrap:last-child::after {
+  display: none;
+}
+
+.pipeline-step-wrap.prev-active::before,
+.pipeline-step-wrap.next-active::after {
+  background-color: var(--teal-600);
+}
+
+.pipeline-step {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 0.6rem;
   background: transparent;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 4px 2px;
+  gap: 5px;
+  padding: 6px 5px 7px;
   color: #64748b;
-  font-size: 0.7rem;
-  line-height: 1.25;
   text-align: center;
+  transition: background 0.14s ease, border-color 0.14s ease;
 }
 
-.flow-step .step-dot {
-  width: 26px;
-  height: 26px;
+.pipeline-step:hover {
+  background: #ffffff;
+  border-color: #e2e8f0;
+}
+
+.pipeline-node {
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   border: 2px solid #cbd5e1;
-  background: #fff;
+  background: #ffffff;
   color: #64748b;
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
   font-weight: 700;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   display: grid;
   place-items: center;
+  transition: all 0.2s ease;
 }
 
-.flow-step.done .step-dot {
+.pipeline-step.done .pipeline-node {
   background: var(--teal-600);
   border-color: var(--teal-600);
-  color: #fff;
+  color: #ffffff;
 }
 
-.flow-step.current .step-dot {
+.pipeline-step.current .pipeline-node {
   background: var(--navy-900);
   border-color: var(--navy-900);
-  color: #fff;
+  color: #ffffff;
   box-shadow: 0 0 0 4px rgba(11, 31, 56, 0.14);
 }
 
-.flow-step.current {
+.pipeline-step.done.current .pipeline-node {
+  background: #138462;
+  border-color: #138462;
+  color: #ffffff;
+  box-shadow: 0 0 0 4px rgba(19, 132, 98, 0.18);
+}
+
+.pipeline-label {
+  font-size: 0.72rem;
+  line-height: 1.25;
+  font-weight: 500;
+  color: #43566d;
+  max-width: 112px;
+}
+
+.pipeline-step.done .pipeline-label {
   color: #0f2238;
-  font-weight: 600;
+}
+
+.pipeline-step.current .pipeline-label {
+  color: var(--navy-900);
+  font-weight: 700;
+}
+
+.pipeline-step.done.current .pipeline-label {
+  color: #0f6b4f;
+}
+
+.pipeline-meta {
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: #64748b;
+}
+
+.pipeline-step.done .pipeline-meta {
+  color: var(--teal-700);
+  background: var(--teal-50);
+}
+
+.pipeline-step.current .pipeline-meta {
+  color: var(--navy-900);
+  background: #e2e8f0;
+}
+
+.pipeline-step.done.current .pipeline-meta {
+  color: #0f6b4f;
+  background: #d1fae5;
 }
 
 .project-list-item {
@@ -257,29 +381,120 @@ body {
   box-shadow: inset 3px 0 0 var(--teal-600);
 }
 
+/* Checklist Dokumen Card */
+.checklist-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  background: #ffffff;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(11, 31, 56, 0.04);
+}
+
+.checklist-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem 0.65rem;
+}
+
+.checklist-progress-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0 1rem 0.75rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.checklist-filter-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.checklist-filter-pill {
+  padding: 0.24rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #43566d;
+  font-size: 0.72rem;
+  font-weight: 600;
+  transition: all 0.14s ease;
+}
+
+.checklist-filter-pill:hover {
+  border-color: #cbd5e1;
+  color: #0f2238;
+}
+
+.checklist-filter-pill.active {
+  background: var(--teal-50);
+  border-color: var(--teal-600);
+  color: var(--teal-700);
+}
+
 .doc-item-row {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.65rem 0.9rem;
+  padding: 0.7rem 1rem;
   border-bottom: 1px solid #eef2f6;
+  border-left: 3px solid transparent;
+  transition: background 0.14s ease, border-color 0.14s ease;
 }
 
 .doc-item-row:last-child {
   border-bottom: none;
 }
 
+.doc-item-row:hover {
+  background: #f8fafc;
+}
+
+.doc-item-row.is-checked {
+  background: rgba(19, 132, 98, 0.035);
+  border-left-color: #138462;
+}
+
+.doc-item-row.is-missing-req {
+  border-left-color: #d97706;
+}
+
 .doc-item-row.doc-disabled {
   background: #f8fafc;
-  opacity: 0.72;
+  border-left-color: #cbd5e1;
+  opacity: 0.66;
+}
+
+.doc-cat-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.63rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
 }
 
 .doc-check-input {
-  width: 1.15rem;
-  height: 1.15rem;
+  width: 1.2rem;
+  height: 1.2rem;
   cursor: pointer;
-  accent-color: var(--teal-600);
+  accent-color: #138462;
   flex-shrink: 0;
+}
+
+.checklist-add-bar {
+  padding: 0.75rem 1rem;
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
 }
 
 .sidebar-backdrop {

@@ -60,6 +60,16 @@ $simDocs = array_column($options['SIM_BC20']['docs'], null, 'code');
 assertSame(['BL', 'INVPL', 'ECOO', 'LARTAS_DI'], array_keys($simDocs), 'SIM BC 2.0 docs exact');
 assertSame(0, $simDocs['LARTAS_DI']['needed'], 'SIM LARTAS_DI defaults to optional (not needed)');
 
+assertSame('SPPB', CompanyRules::laneLabel('HIJAU', 'BC 2.3'), 'BC 2.3 HIJAU lane maps to SPPB');
+assertSame('SPPB', CompanyRules::laneLabel('BELUM', 'BC 2.3'), 'BC 2.3 BELUM lane maps to SPPB');
+assertSame('SPPB', CompanyRules::laneLabel('HIJAU', 'BC 2.5'), 'BC 2.5 HIJAU lane maps to SPPB');
+assertSame('SPJK', CompanyRules::laneLabel('KUNING', 'BC 2.5'), 'BC 2.5 KUNING lane maps to SPJK');
+assertSame('SPJM', CompanyRules::laneLabel('MERAH', 'BC 2.5'), 'BC 2.5 MERAH lane maps to SPJM');
+assertSame('Jalur Hijau', CompanyRules::laneLabel('HIJAU', 'BC 2.0'), 'BC 2.0 HIJAU lane stays Jalur Hijau');
+assertSame('HIJAU', CompanyRules::normalizeLaneForDoc('BC 2.3', 'BELUM'), 'BC 2.3 normalizes lane to HIJAU');
+assertSame('CIF', CompanyRules::normalizeIncotermForDoc('BC 2.5', 'FOB'), 'BC 2.5 normalizes incoterm to CIF');
+assertSame('FOB', CompanyRules::normalizeIncotermForDoc('BC 2.0', 'FOB'), 'BC 2.0 preserves incoterm');
+
 // 2. Format & docProgress
 $prog = Format::docProgress([
     ['doc_label' => 'BL', 'is_needed' => 1, 'is_required' => 1, 'is_checked' => 1],

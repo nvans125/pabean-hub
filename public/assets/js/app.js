@@ -58,15 +58,63 @@
     });
   });
 
+  // Checklist filter helper
+  let activeDocFilter = 'all';
+  function applyDocFilter(filter) {
+    activeDocFilter = filter || activeDocFilter;
+    const rows = Array.from(document.querySelectorAll('#docChecklistRows .doc-item-row'));
+    let visible = 0;
+    let totalAll = 0;
+    let totalPending = 0;
+    let totalDone = 0;
+    rows.forEach((row) => {
+      const checked = row.getAttribute('data-doc-checked') === '1';
+      const needed = row.getAttribute('data-doc-needed') !== '0';
+      totalAll++;
+      if (checked) totalDone++;
+      if (needed && !checked) totalPending++;
+      const show =
+        activeDocFilter === 'done'
+          ? checked
+          : activeDocFilter === 'pending'
+            ? needed && !checked
+            : true;
+      row.classList.toggle('d-none', !show);
+      if (show) visible++;
+    });
+    const setCount = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = String(n); };
+    setCount('docCountAll', totalAll);
+    setCount('docCountPending', totalPending);
+    setCount('docCountDone', totalDone);
+    const emptyEl = document.getElementById('docFilterEmpty');
+    if (emptyEl) emptyEl.classList.toggle('d-none', visible > 0 || totalAll === 0);
+    document.querySelectorAll('[data-doc-filter]').forEach((btn) => {
+      const isAct = btn.getAttribute('data-doc-filter') === activeDocFilter;
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+    });
+  }
+
+  document.querySelectorAll('[data-doc-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applyDocFilter(btn.getAttribute('data-doc-filter') || 'all');
+    });
+  });
+
   // Update progress UI after AJAX toggle
   function applyDocProgress(prog) {
     if (!prog) return;
     const badge = document.getElementById('docProgressBadge');
+    const missingChip = document.getElementById('docMissingChip');
     const bar = document.getElementById('docProgressBar');
     const summary = document.getElementById('docProgressSummary');
     if (badge) {
       badge.textContent = `${prog.done}/${prog.total} (${prog.pct}%)`;
       badge.className = `badge mono ${prog.missing_required === 0 && prog.total > 0 ? 'text-bg-success' : 'text-bg-warning'}`;
+    }
+    if (missingChip) {
+      missingChip.textContent = prog.missing_required > 0 ? `Kurang ${prog.missing_required} Wajib` : 'Lengkap';
+      missingChip.className = `badge ${prog.missing_required > 0 ? 'text-bg-danger' : 'text-bg-success'}`;
     }
     if (bar) {
       bar.style.width = `${prog.pct}%`;
@@ -74,13 +122,14 @@
     }
     if (summary) {
       summary.textContent = prog.missing_required > 0
-        ? `${prog.missing_required} dokumen wajib belum lengkap.`
-        : 'Semua dokumen wajib sudah lengkap!';
+        ? `${prog.missing_required} dokumen wajib belum lengkap — centang kotak untuk menandai.`
+        : 'Semua dokumen wajib sudah lengkap dan siap diproses!';
     }
     const closingBtn = document.getElementById('btnClosingProject');
     if (closingBtn) {
       closingBtn.setAttribute('data-missing-required', String(prog.missing_required));
     }
+    applyDocFilter(activeDocFilter);
   }
 
   // Real-time AJAX checkbox toggle for PIB/BC documents
@@ -90,6 +139,7 @@
       const row = chk.closest('.doc-item-row');
       const label = row?.querySelector('.js-doc-label');
       const statusBadge = row?.querySelector('.js-doc-status');
+      const isReq = chk.getAttribute('data-required') !== '0';
       const fd = new FormData();
       fd.append('_csrf', csrfToken);
       fd.append('action', 'toggle_doc');
@@ -102,12 +152,18 @@
         });
         const data = await res.json();
         if (!data.ok) throw new Error(data.message || 'Gagal memperbarui status.');
+        if (row) {
+          row.setAttribute('data-doc-checked', chk.checked ? '1' : '0');
+          row.classList.toggle('is-checked', chk.checked);
+          row.classList.toggle('is-missing-req', !chk.checked && isReq);
+        }
         if (label) {
           label.classList.toggle('text-decoration-line-through', chk.checked);
           label.classList.toggle('text-muted', chk.checked);
+          label.classList.toggle('fw-normal', chk.checked);
+          label.classList.toggle('fw-semibold', !chk.checked);
         }
         if (statusBadge) {
-          const isReq = chk.getAttribute('data-required') !== '0';
           if (chk.checked) {
             statusBadge.textContent = 'Ada';
             statusBadge.className = 'badge text-bg-success js-doc-status';
