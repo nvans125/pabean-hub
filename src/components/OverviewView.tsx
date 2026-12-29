@@ -218,38 +218,133 @@ export function OverviewView({
         </section>
 
         {/* Live Kurs Pajak Card */}
-        <section className="surface">
-          <div className="surface-header">
-            <h2 className="surface-title">Kurs Pajak Live</h2>
+        <section className="surface" style={{ overflow: 'hidden' }}>
+          <div className="surface-header" style={{ padding: '14px 16px' }}>
+            <div className="row-gap" style={{ gap: 8 }}>
+              <h2 className="surface-title">Kurs Pajak Live</h2>
+              <span className="badge badge-green" style={{ padding: '1px 7px', fontSize: '0.67rem' }}>
+                <span className="kurs-live-dot" aria-hidden="true" />
+                LIVE
+              </span>
+            </div>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => onNavigate('rates')}>
               Detail <ArrowRight size={14} aria-hidden="true" />
             </button>
           </div>
-          <div style={{ padding: 14 }} className="stack-sm">
-            <div className="text-xs text-secondary">
-              <div><strong>{kursMeta.kmkNumber || 'Kemenkeu NDPBM'}</strong></div>
-              <div>{kursMeta.effectivePeriod || kursMeta.source}</div>
-            </div>
-            {(['USD', 'EUR', 'CNY', 'SGD', 'JPY', 'KRW'] as CurrencyCode[]).map((code) => (
-              <div
-                key={code}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  padding: '6px 0',
-                  borderBottom: '1px solid var(--border-subtle)',
-                  fontSize: 13,
-                }}
-              >
-                <span className="mono font-medium">
-                  {code} {code === 'JPY' ? '(1¥)' : ''}
-                </span>
-                <span className="mono">
-                  Rp {formatNumber(ndpbmRates[code], ndpbmRates[code] < 200 ? 4 : 2)}
-                </span>
-              </div>
-            ))}
+
+          <div style={{ padding: '14px 16px' }} className="stack-sm">
+            {(() => {
+              const rateMap = new Map(kursMeta.allRates.map((r) => [r.code, r]));
+              const currencyLabels: Record<CurrencyCode, string> = {
+                USD: 'Dolar AS',
+                EUR: 'Euro',
+                CNY: 'Yuan Tiongkok',
+                SGD: 'Dolar Singapura',
+                JPY: 'Yen Jepang (per 1¥)',
+                KRW: 'Won Korea',
+                IDR: 'Rupiah',
+              };
+              const usdRow = rateMap.get('USD');
+              const usdChg = usdRow ? usdRow.changeIdr * usdRow.unit : 0;
+
+              return (
+                <>
+                  <div className="kurs-meta-box">
+                    <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      {kursMeta.kmkNumber || 'Kemenkeu NDPBM'}
+                    </div>
+                    <div className="text-xs text-muted">
+                      {kursMeta.effectivePeriod || kursMeta.source}
+                    </div>
+                  </div>
+
+                  {/* USD Spotlight */}
+                  <div className="kurs-spotlight">
+                    <div style={{ minWidth: 0 }}>
+                      <div className="kurs-spotlight-label">
+                        <span className="kurs-spotlight-code">USD</span>
+                        <span>Dolar AS (Acuan Utama)</span>
+                      </div>
+                      <div className="kurs-spotlight-value">
+                        Rp {formatNumber(ndpbmRates.USD, ndpbmRates.USD % 1 === 0 ? 0 : 2)}
+                      </div>
+                    </div>
+                    <span
+                      className={`delta-pill ${
+                        usdChg > 0 ? 'dark-up' : usdChg < 0 ? 'dark-down' : 'dark-flat'
+                      }`}
+                    >
+                      {usdChg > 0
+                        ? `▲ +${formatNumber(usdChg, 0)}`
+                        : usdChg < 0
+                          ? `▼ ${formatNumber(usdChg, 0)}`
+                          : 'Tetap'}
+                    </span>
+                  </div>
+
+                  {/* Other Key Currencies */}
+                  <div className="kurs-live-list">
+                    {(['EUR', 'CNY', 'SGD', 'JPY', 'KRW'] as CurrencyCode[]).map((code) => {
+                      const row = rateMap.get(code);
+                      const chg = row ? row.changeIdr * row.unit : 0;
+                      const val = ndpbmRates[code];
+                      return (
+                        <div key={code} className="kurs-live-row">
+                          <div className="row-gap" style={{ gap: 10, minWidth: 0, flexWrap: 'nowrap' }}>
+                            <span className="currency-chip primary">{code}</span>
+                            <div style={{ minWidth: 0 }}>
+                              <div className="text-xs font-semibold truncate">{currencyLabels[code]}</div>
+                              {code === 'JPY' && (
+                                <div className="text-xs text-muted mono" style={{ fontSize: 10 }}>
+                                  100¥ = Rp {formatNumber(val * 100, 2)}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                            <div className="mono text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                              Rp {formatNumber(val, val < 200 ? 4 : 2)}
+                            </div>
+                            {chg !== 0 ? (
+                              <div
+                                className="mono"
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: 600,
+                                  color: chg > 0 ? 'var(--red-700)' : 'var(--green-700)',
+                                }}
+                              >
+                                {chg > 0 ? `▲ +${formatNumber(chg, 2)}` : `▼ ${formatNumber(chg, 2)}`}
+                              </div>
+                            ) : (
+                              <div className="text-xs text-muted" style={{ fontSize: 10 }}>—</div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+
+          <div className="kurs-footer">
+            <span className="text-xs text-muted">
+              {kursMeta.fetchedAt
+                ? `Sync ${new Date(kursMeta.fetchedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`
+                : 'Auto-sync Kemenkeu'}
+            </span>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ height: 26, padding: '0 8px' }}
+              disabled={kursMeta.loading}
+              onClick={onRefreshKurs}
+            >
+              <RefreshCw size={12} className={kursMeta.loading ? 'spin' : undefined} aria-hidden="true" />
+              {kursMeta.loading ? 'Sync...' : 'Perbarui'}
+            </button>
           </div>
         </section>
       </div>

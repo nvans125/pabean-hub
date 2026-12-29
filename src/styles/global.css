@@ -378,7 +378,7 @@ code,
 
 .grid-overview {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 310px;
+  grid-template-columns: minmax(0, 1fr) 356px;
   gap: 18px;
   align-items: start;
 }
