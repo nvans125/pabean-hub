@@ -60,9 +60,10 @@ Lalu buka `http://127.0.0.1:8000` di browser Anda.
 
 ### 3. Deploy ke Hosting PHP + MySQL (cPanel / VPS)
 
-- Arahkan document root ke folder `public/`.
-- Buat database MySQL dan isi `config/config.local.php` sesuai kredensial hosting.
-- Pastikan ekstensi `pdo_mysql`, `curl`, `dom` aktif agar auto-update Kurs Pajak Kemenkeu berjalan lancar.
+- Arahkan document root domain/subdomain ke folder `public/` (disarankan). Jika shared hosting tidak bisa mengubah document root dan file di-upload ke `public_html/`, file [`.htaccess`](.htaccess) di root otomatis meneruskan request ke `public/` dan memblokir akses langsung ke folder `config/`, `src/`, `database/`, `templates/`, dan `tests/`.
+- Buat database MySQL + user database di cPanel/VPS, lalu salin `config/config.local.php.example` menjadi `config/config.local.php` dan isi kredensial database hosting Anda (skema tabel & data awal akan ter-migrasi otomatis saat pertama kali dibuka, atau impor manual [`database/schema.sql`](database/schema.sql) lewat phpMyAdmin).
+- Pastikan PHP **8.1+** dengan ekstensi `pdo_mysql`, `curl`, `dom`, `mbstring`, `json` aktif agar auto-update Kurs Pajak Kemenkeu berjalan lancar.
+- **Keamanan untuk akses publik:** Karena aplikasi sengaja dibuat *tanpa login*, aktifkan **Directory Privacy (Password Protect Directory / HTTP Basic Auth)** di cPanel atau Nginx `auth_basic` / pembatasan IP jika dipasang di domain publik agar data impor pribadi Anda tidak bisa dibuka atau diubah orang lain.
 
 > **Catatan Hosting Google Cloud Starter Tier:** Layanan Google Cloud Starter Tier sebelumnya hanya mendukung static/Node.js + Firestore dan tidak menyediakan MySQL untuk aplikasi PHP + MySQL secara langsung tanpa upgrade ke project GCP berbayar. Karena itu, versi PHP + MySQL ini siap dijalankan di Laragon, XAMPP, Docker, VPS, atau shared hosting cPanel PHP/MySQL.
 
