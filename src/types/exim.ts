@@ -1,6 +1,8 @@
 export type NavTab =
   | 'overview'
+  | 'reminders'
   | 'projects'
+  | 'rates'
   | 'shipments'
   | 'checklist'
   | 'calculator'

@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LogIn, Menu, Search } from 'lucide-react';
 import type { HsCodeEntry, NavTab, Shipment } from './types/exim';
+import type { CompanyCode } from './lib/companyRules';
+import { buildReminders } from './lib/reminders';
 import { useEximStore } from './hooks/useEximStore';
-import { getFreeTimeStatus, getTodayIso } from './lib/format';
+import { getTodayIso } from './lib/format';
 import { Sidebar } from './components/Sidebar';
 import { CommandPalette } from './components/CommandPalette';
 import { ToastRegion, type ToastMessage } from './components/Toast';
 import { OverviewView } from './components/OverviewView';
+import { RemindersView } from './components/RemindersView';
+import { RatesView } from './components/RatesView';
 import { ProjectsView } from './components/ProjectsView';
 import { ShipmentsView } from './components/ShipmentsView';
 import { ShipmentDrawer } from './components/ShipmentDrawer';
@@ -18,10 +22,12 @@ import { CbmView } from './components/CbmView';
 import { SettingsView } from './components/SettingsView';
 
 const TAB_TITLES: Record<NavTab, string> = {
-  overview: 'Ringkasan Operasional',
-  projects: 'Tracking Project',
-  shipments: 'Shipment PIB / PEB',
-  checklist: 'Checklist & Lartas',
+  overview: 'Ringkasan Operasional Impor',
+  reminders: 'Pusat Reminder',
+  projects: 'Project Impor (AA, AMA, SIM)',
+  rates: 'Kurs Pajak (NDPBM) Kemenkeu',
+  shipments: 'Daftar Shipment',
+  checklist: 'Checklist Dokumen',
   calculator: 'Kalkulator Bea Masuk & PDRI',
   hscode: 'Referensi HS Code',
   cbm: 'CBM & Kontainer',
@@ -40,9 +46,12 @@ export default function App() {
   }, []);
 
   const store = useEximStore(notify);
-  const { state, authUi } = store;
+  const { state, authUi, kursMeta } = store;
 
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
+  const [projectCompanyFilter, setProjectCompanyFilter] = useState<CompanyCode | ''>('');
+  const [projectFocusId, setProjectFocusId] = useState<string>('');
+  const [projectsViewKey, setProjectsViewKey] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [selectedShipmentId, setSelectedShipmentId] = useState<string | null>(null);
@@ -71,10 +80,7 @@ export default function App() {
     : null;
 
   const activeShipments = state.shipments.filter((s) => s.status !== 'DONE');
-  const criticalCount = activeShipments.filter((s) => {
-    const ft = getFreeTimeStatus(s);
-    return s.lane === 'MERAH' || ft.urgency === 'CRITICAL' || ft.urgency === 'OVERDUE';
-  }).length;
+  const reminders = useMemo(() => buildReminders(state.shipments, 7), [state.shipments]);
 
   const handleOpenNewShipment = () => {
     setEditingShipment(null);
@@ -84,6 +90,20 @@ export default function App() {
   const handleEditShipment = (s: Shipment) => {
     setEditingShipment(s);
     setFormOpen(true);
+  };
+
+  const handleOpenProject = (s: Shipment) => {
+    setProjectCompanyFilter('');
+    setProjectFocusId(s.id);
+    setProjectsViewKey((k) => k + 1);
+    setActiveTab('projects');
+  };
+
+  const handleOpenCompany = (code: CompanyCode) => {
+    setProjectCompanyFilter(code);
+    setProjectFocusId('');
+    setProjectsViewKey((k) => k + 1);
+    setActiveTab('projects');
   };
 
   const handleUseHsCode = (hs: HsCodeEntry) => {
@@ -101,8 +121,10 @@ export default function App() {
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         activeShipmentsCount={activeShipments.length}
-        criticalCount={criticalCount}
+        reminderCount={reminders.totalCount}
+        criticalCount={reminders.criticalCount}
         ndpbmRates={state.ndpbmRates}
+        kmkNumber={kursMeta.kmkNumber}
         authUi={authUi}
         onSignIn={store.signInWithGoogle}
         onSignOut={store.signOutUser}
@@ -153,11 +175,7 @@ export default function App() {
               }}
             >
               <span className="text-xs">{store.syncError}</span>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => window.location.reload()}
-              >
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => window.location.reload()}>
                 Muat Ulang
               </button>
             </div>
@@ -173,7 +191,7 @@ export default function App() {
               }}
             >
               <span className="text-xs">
-                Mode pratinjau data contoh (baca saja). Masuk dengan akun Google untuk menyimpan dan menyinkronkan project Anda.
+                Langsung pakai pratinjau data 3 perusahaan (AA, AMA, SIM) &amp; Kurs Pajak live tanpa login. Masuk Google hanya saat ingin menyimpan project pribadi ke cloud secara aman.
               </span>
               <div className="row-gap">
                 {authUi.needsBrowserFallback && (
@@ -186,13 +204,9 @@ export default function App() {
                     Open in Browser to Sign In
                   </a>
                 )}
-                <button
-                  type="button"
-                  className="btn btn-teal btn-sm"
-                  onClick={store.signInWithGoogle}
-                >
+                <button type="button" className="btn btn-teal btn-sm" onClick={store.signInWithGoogle}>
                   <LogIn size={13} />
-                  Sign in with Google
+                  Simpan ke Akun Google
                 </button>
               </div>
             </div>
@@ -201,16 +215,38 @@ export default function App() {
           {activeTab === 'overview' && (
             <OverviewView
               shipments={state.shipments}
-              onOpenShipment={(s) => setSelectedShipmentId(s.id)}
-              onNewShipment={handleOpenNewShipment}
+              reminders={reminders}
+              ndpbmRates={state.ndpbmRates}
+              kursMeta={kursMeta}
+              onRefreshKurs={() => store.refreshKursPajak(true)}
+              onOpenProject={handleOpenProject}
+              onOpenCompany={handleOpenCompany}
               onNavigate={setActiveTab}
+            />
+          )}
+
+          {activeTab === 'reminders' && (
+            <RemindersView
+              reminders={reminders}
+              etaWindowDays={7}
+              onOpenProject={handleOpenProject}
+            />
+          )}
+
+          {activeTab === 'rates' && (
+            <RatesView
+              ndpbmRates={state.ndpbmRates}
+              kursMeta={kursMeta}
+              onRefreshKurs={() => store.refreshKursPajak(true)}
             />
           )}
 
           {activeTab === 'projects' && (
             <ProjectsView
+              key={projectsViewKey}
               shipments={state.shipments}
-              defaultPic=""
+              initialCompanyFilter={projectCompanyFilter}
+              initialSelectedId={projectFocusId}
               isEmptyAccount={store.isEmptyAccount}
               onSeedDemo={store.seedDemoIntoAccount}
               onUpsertShipment={store.upsertShipment}
@@ -242,7 +278,7 @@ export default function App() {
 
           {activeTab === 'calculator' && (
             <CalculatorView
-              key={calcSeedKey}
+              key={`${calcSeedKey}-${state.ndpbmRates.USD}`}
               ndpbmRates={state.ndpbmRates}
               savedCalculations={state.savedCalculations}
               initialHsCode={pendingHsCode}
@@ -285,7 +321,7 @@ export default function App() {
         onEdit={handleEditShipment}
         onDelete={async (id) => {
           const ok = await store.deleteShipment(id);
-          if (ok) notify('Shipment dihapus.');
+          if (ok) notify('Project dihapus.');
           return ok;
         }}
         onOpenProjects={() => setActiveTab('projects')}
@@ -295,7 +331,7 @@ export default function App() {
             status,
             closedAt: status === 'DONE' ? s.closedAt || getTodayIso() : '',
           });
-          if (res.id) notify('Status shipment diperbarui.');
+          if (res.id) notify('Status project diperbarui.');
         }}
         onUpdateLane={async (s, lane) => {
           const res = await store.upsertShipment({ ...s, lane });
@@ -324,7 +360,7 @@ export default function App() {
             if (!res.id) return { ok: false, error: res.error };
             setFormOpen(false);
             setSelectedShipmentId(res.id);
-            notify(editingShipment ? 'Perubahan shipment disimpan.' : 'Shipment baru ditambahkan.');
+            notify(editingShipment ? 'Perubahan project disimpan.' : 'Project baru ditambahkan.');
             return { ok: true };
           }}
         />
@@ -335,7 +371,7 @@ export default function App() {
           onClose={() => setCmdOpen(false)}
           shipments={state.shipments}
           hsCodes={state.hsCodes}
-          onOpenShipment={(s) => setSelectedShipmentId(s.id)}
+          onOpenShipment={handleOpenProject}
           onUseHsCode={handleUseHsCode}
         />
       )}

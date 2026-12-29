@@ -34,7 +34,7 @@ describe('customsMath', () => {
           ppnbmRate: 0,
         },
       ],
-      localCharges: [{ id: 'lc1', label: 'PPJK & THC', amountIdr: 5000000 }],
+      localCharges: [{ id: 'lc1', label: 'Biaya THC & Lokal', amountIdr: 5000000 }],
       totalUnits: 100,
     });
 

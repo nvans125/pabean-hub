@@ -20,7 +20,7 @@ describe('format helpers', () => {
     expect(csv.startsWith('\uFEFF')).toBe(true);
     expect(csv).toContain('Nama Project');
     expect(csv).toContain('No. Aju');
-    expect(csv).toContain('PT Sinar Baja Mandiri');
+    expect(csv).toContain('PT. Artha Adipersada');
 
     const prog = getChecklistProgress(shipments[0]);
     expect(prog.total).toBeGreaterThan(0);

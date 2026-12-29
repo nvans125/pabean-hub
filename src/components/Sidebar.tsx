@@ -1,8 +1,10 @@
 import {
+  Bell,
   BookOpen,
   Box,
   Calculator,
   ClipboardCheck,
+  Coins,
   FolderKanban,
   LayoutDashboard,
   LogIn,
@@ -20,8 +22,10 @@ interface SidebarProps {
   open: boolean;
   onClose: () => void;
   activeShipmentsCount: number;
+  reminderCount: number;
   criticalCount: number;
   ndpbmRates: Record<CurrencyCode, number>;
+  kmkNumber?: string;
   authUi: AuthUiState;
   onSignIn: () => void;
   onSignOut: () => void;
@@ -32,17 +36,19 @@ const NAV_GROUPS: {
   items: { id: NavTab; label: string; icon: typeof LayoutDashboard }[];
 }[] = [
   {
-    label: 'Operasional',
+    label: 'Operasional Impor',
     items: [
       { id: 'overview', label: 'Ringkasan', icon: LayoutDashboard },
-      { id: 'projects', label: 'Tracking Project', icon: FolderKanban },
-      { id: 'shipments', label: 'Shipment PIB/PEB', icon: Ship },
-      { id: 'checklist', label: 'Checklist & Lartas', icon: ClipboardCheck },
+      { id: 'reminders', label: 'Pusat Reminder', icon: Bell },
+      { id: 'projects', label: 'Project Impor', icon: FolderKanban },
+      { id: 'shipments', label: 'Daftar Shipment', icon: Ship },
+      { id: 'checklist', label: 'Checklist Dokumen', icon: ClipboardCheck },
     ],
   },
   {
-    label: 'Kalkulasi & Referensi',
+    label: 'Kurs & Kalkulasi',
     items: [
+      { id: 'rates', label: 'Kurs Pajak Live', icon: Coins },
       { id: 'calculator', label: 'Kalkulator Bea & Pajak', icon: Calculator },
       { id: 'hscode', label: 'Referensi HS Code', icon: BookOpen },
       { id: 'cbm', label: 'CBM & Kontainer', icon: Box },
@@ -61,8 +67,10 @@ export function Sidebar({
   open,
   onClose,
   activeShipmentsCount,
+  reminderCount,
   criticalCount,
   ndpbmRates,
+  kmkNumber,
   authUi,
   onSignIn,
   onSignOut,
@@ -90,7 +98,7 @@ export function Sidebar({
           </div>
           <div>
             <div className="sidebar-brand-title">Pabean Hub</div>
-            <div className="sidebar-brand-sub">Workspace PPJK &amp; Importir</div>
+            <div className="sidebar-brand-sub">Full Importir • AA • AMA • SIM</div>
           </div>
         </div>
 
@@ -127,8 +135,13 @@ export function Sidebar({
                     >
                       <Icon size={16} className="nav-icon" aria-hidden="true" />
                       <span>{item.label}</span>
-                      {item.id === 'projects' && activeShipmentsCount > 0 && (
+                      {item.id === 'reminders' && reminderCount > 0 && (
                         <span className={`nav-badge ${criticalCount > 0 ? 'alert' : ''}`}>
+                          {reminderCount}
+                        </span>
+                      )}
+                      {item.id === 'projects' && activeShipmentsCount > 0 && (
+                        <span className="nav-badge">
                           {activeShipmentsCount}
                         </span>
                       )}
@@ -165,7 +178,7 @@ export function Sidebar({
                 onClick={onSignIn}
               >
                 <LogIn size={13} />
-                Sign in with Google
+                Simpan ke Akun Google
               </button>
               {authUi.needsBrowserFallback && (
                 <a
@@ -181,11 +194,16 @@ export function Sidebar({
             </div>
           )}
           <div className="sidebar-footer-row">
-            <span>Kurs NDPBM Acuan</span>
+            <span>Kurs Pajak USD</span>
             <span className="mono" style={{ color: '#2dd4bf' }}>
-              USD {formatNumber(ndpbmRates.USD)}
+              Rp {formatNumber(ndpbmRates.USD)}
             </span>
           </div>
+          {kmkNumber && (
+            <div className="sidebar-footer-row" style={{ fontSize: 10, opacity: 0.72 }}>
+              <span className="truncate">{kmkNumber}</span>
+            </div>
+          )}
         </div>
       </aside>
     </>

@@ -66,6 +66,14 @@ export function getTodayIso(): string {
   return `${y}-${m}-${day}`;
 }
 
+export function daysDiffFromToday(targetIso: string, referenceIso?: string): number | null {
+  if (!targetIso) return null;
+  const ref = new Date(`${(referenceIso || getTodayIso()).slice(0, 10)}T00:00:00`);
+  const target = new Date(`${targetIso.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(ref.getTime()) || Number.isNaN(target.getTime())) return null;
+  return Math.round((target.getTime() - ref.getTime()) / (1000 * 60 * 60 * 24));
+}
+
 export interface FreeTimeStatus {
   deadlineDate: string;
   daysLeft: number;
@@ -112,10 +120,15 @@ export function getChecklistProgress(shipment: Shipment): {
   pct: number;
   missingRequired: number;
 } {
-  const total = shipment.checklist.length;
+  const activeItems = shipment.checklist.filter((c) => {
+    const isToggleableInactive =
+      !c.required && (c.id === 'doc-LS' || c.id === 'doc-LARTAS_DI' || /lartas\s*di/i.test(c.label));
+    return !isToggleableInactive;
+  });
+  const total = activeItems.length;
   if (total === 0) return { done: 0, total: 0, pct: 0, missingRequired: 0 };
-  const done = shipment.checklist.filter((c) => c.checked).length;
-  const missingRequired = shipment.checklist.filter((c) => c.required && !c.checked).length;
+  const done = activeItems.filter((c) => c.checked).length;
+  const missingRequired = activeItems.filter((c) => c.required && !c.checked).length;
   return {
     done,
     total,

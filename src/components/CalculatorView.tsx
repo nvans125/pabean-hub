@@ -109,7 +109,7 @@ export function CalculatorView({
     { id: 'lc-1', label: 'D/O, THC & Adm Pelayaran', amountIdr: 5800000 },
     { id: 'lc-2', label: 'Penumpukan TPS & Lift On/Off', amountIdr: 2200000 },
     { id: 'lc-3', label: 'Trucking Pelabuhan → Gudang', amountIdr: 3650000 },
-    { id: 'lc-4', label: 'Jasa PPJK & EDI Handling', amountIdr: 2200000 },
+    { id: 'lc-4', label: 'Biaya Administrasi & Dokumen Internal', amountIdr: 750000 },
   ]);
 
   const result = useMemo(
@@ -520,7 +520,7 @@ export function CalculatorView({
           {/* Local / Port Charges */}
           <section className="surface">
             <div className="surface-header">
-              <h2 className="surface-title">Biaya Lokal, Pelabuhan &amp; Jasa PPJK</h2>
+              <h2 className="surface-title">Biaya Lokal &amp; Pelabuhan</h2>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
@@ -661,7 +661,7 @@ export function CalculatorView({
 
             <div>
               <div className="summary-row">
-                <span className="text-secondary">Biaya Lokal &amp; PPJK</span>
+                <span className="text-secondary">Biaya Lokal</span>
                 <span className="mono font-medium">{formatIdr(result.localChargesTotalIdr)}</span>
               </div>
               <div className="summary-row total">

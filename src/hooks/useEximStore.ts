@@ -24,6 +24,7 @@ import type {
   Shipment,
 } from '../types/exim';
 import { createSeedState } from '../data/seedData';
+import type { KursMetaState } from '../components/RatesView';
 import { auth, db, googleProvider, OperationType, type OperationTypeValue } from '../firebase';
 import { generateId, getTodayIso } from '../lib/format';
 
@@ -381,7 +382,81 @@ export function useEximStore(onNotify?: (msg: string) => void) {
   const [hsCodes, setHsCodes] = useState<HsCodeEntry[]>([]);
   const [savedCalculations, setSavedCalculations] = useState<SavedCalculation[]>([]);
   const [ndpbmRates, setNdpbmRates] = useState<Record<CurrencyCode, number>>(seedState.ndpbmRates);
+  const [liveKursRates, setLiveKursRates] = useState<Record<CurrencyCode, number> | null>(null);
+  const [kursMeta, setKursMeta] = useState<KursMetaState>({
+    source: 'Kemenkeu (fiskal.kemenkeu.go.id)',
+    kmkNumber: '',
+    effectivePeriod: '',
+    fetchedAt: '',
+    loading: false,
+    error: null,
+    allRates: [],
+  });
   const [cloudLoaded, setCloudLoaded] = useState(false);
+
+  const refreshKursPajak = useCallback(async (force = false) => {
+    setKursMeta((prev) => ({ ...prev, loading: true, error: null }));
+    try {
+      const res = await fetch(force ? '/api/kurs-pajak?refresh=1' : '/api/kurs-pajak');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data?.rates) {
+        setLiveKursRates(data.rates);
+      }
+      setKursMeta({
+        source: data?.source || 'Kemenkeu (fiskal.kemenkeu.go.id)',
+        kmkNumber: data?.kmkNumber || '',
+        effectivePeriod: data?.effectivePeriod || '',
+        fetchedAt: data?.fetchedAt || new Date().toISOString(),
+        loading: false,
+        error: data?.ok ? null : (data?.error || 'Gagal mengambil kurs live.'),
+        allRates: Array.isArray(data?.allRates) ? data.allRates : [],
+      });
+      if (force && data?.ok) {
+        onNotify?.(`Kurs Pajak diperbarui (${data.kmkNumber || 'Kemenkeu'}).`);
+      } else if (force && !data?.ok) {
+        onNotify?.('Gagal mengambil kurs live Kemenkeu. Menampilkan kurs tersimpan.');
+      }
+    } catch (err) {
+      setKursMeta((prev) => ({
+        ...prev,
+        loading: false,
+        error: err instanceof Error ? err.message : 'Gagal terhubung ke server kurs.',
+      }));
+      if (force) {
+        onNotify?.('Gagal memperbarui Kurs Pajak.');
+      }
+    }
+  }, [onNotify]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/kurs-pajak');
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (cancelled) return;
+        if (data?.rates) {
+          setLiveKursRates(data.rates);
+        }
+        setKursMeta({
+          source: data?.source || 'Kemenkeu (fiskal.kemenkeu.go.id)',
+          kmkNumber: data?.kmkNumber || '',
+          effectivePeriod: data?.effectivePeriod || '',
+          fetchedAt: data?.fetchedAt || new Date().toISOString(),
+          loading: false,
+          error: data?.ok ? null : (data?.error || 'Gagal mengambil kurs live.'),
+          allRates: Array.isArray(data?.allRates) ? data.allRates : [],
+        });
+      } catch {
+        // Silent fallback on initial background sync
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Redirect 127.0.0.1 to localhost per Firebase Auth redirect guard
   useEffect(() => {
@@ -1021,16 +1096,21 @@ export function useEximStore(onNotify?: (msg: string) => void) {
     [ensureSignedIn, cloudLoaded, onNotify, projects, hsCodes, ndpbmRates]
   );
 
+  const effectiveRates = liveKursRates ?? ndpbmRates;
+
   // Logged-out visitors see read-only showcase data; logged-in users see live Firestore state
   const state: EximWorkspaceState = user
     ? {
-        version: 1,
+        version: 2,
         shipments: projects,
         hsCodes: hsCodes.length > 0 ? hsCodes : seedState.hsCodes,
-        ndpbmRates,
+        ndpbmRates: effectiveRates,
         savedCalculations,
       }
-    : seedState;
+    : {
+        ...seedState,
+        ndpbmRates: liveKursRates ?? seedState.ndpbmRates,
+      };
 
   const authUi: AuthUiState = {
     user,
@@ -1042,6 +1122,8 @@ export function useEximStore(onNotify?: (msg: string) => void) {
   return {
     state,
     authUi,
+    kursMeta,
+    refreshKursPajak,
     cloudLoaded,
     syncError,
     isEmptyAccount: !!user && cloudLoaded && projects.length === 0,
