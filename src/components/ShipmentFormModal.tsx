@@ -1,0 +1,516 @@
+import { useState } from 'react';
+import { X } from 'lucide-react';
+import type {
+  ContainerSize,
+  CurrencyCode,
+  CustomsLane,
+  DocType,
+  Incoterm,
+  Shipment,
+  ShipmentDirection,
+  ShipmentMode,
+  ShipmentStatus,
+} from '../types/exim';
+import { LANE_LABEL, SHIPMENT_STATUS_LABEL, SHIPMENT_STATUS_ORDER } from '../types/exim';
+import { CHECKLIST_TEMPLATES, instantiateChecklist } from '../data/seedData';
+import { generateId, getTodayIso } from '../lib/format';
+
+interface ShipmentFormModalProps {
+  initial?: Shipment | null;
+  defaultPic: string;
+  onSave: (shipment: Shipment) => void;
+  onClose: () => void;
+}
+
+const DOC_TYPES: DocType[] = ['PIB 2.0', 'BC 2.3', 'BC 1.6', 'PEB 3.0', 'BC 2.5', 'BC 4.0'];
+const CURRENCIES: CurrencyCode[] = ['USD', 'EUR', 'CNY', 'JPY', 'SGD', 'KRW', 'IDR'];
+const INCOTERMS: Incoterm[] = ['FOB', 'CIF', 'CFR', 'EXW', 'DAP', 'DDP'];
+
+export function ShipmentFormModal({
+  initial,
+  defaultPic,
+  onSave,
+  onClose,
+}: ShipmentFormModalProps) {
+  const today = getTodayIso();
+  const [direction, setDirection] = useState<ShipmentDirection>(initial?.direction ?? 'import');
+  const [docType, setDocType] = useState<DocType>(initial?.docType ?? 'PIB 2.0');
+  const [noAju, setNoAju] = useState(
+    () =>
+      initial?.noAju ??
+      `000020-000000-${today.replace(/-/g, '')}-000${Math.floor(100 + Math.random() * 899)}`
+  );
+  const [nopen, setNopen] = useState(initial?.nopen ?? '');
+  const [nopenDate, setNopenDate] = useState(initial?.nopenDate ?? '');
+  const [blAwb, setBlAwb] = useState(initial?.blAwb ?? '');
+  const [blDate, setBlDate] = useState(initial?.blDate ?? today);
+  const [containerNo, setContainerNo] = useState(initial?.containerNo ?? '');
+  const [containerSize, setContainerSize] = useState<ContainerSize>(initial?.containerSize ?? '40HC');
+  const [mode, setMode] = useState<ShipmentMode>(initial?.mode ?? 'SEA_FCL');
+  const [vesselFlight, setVesselFlight] = useState(initial?.vesselFlight ?? '');
+  const [importerName, setImporterName] = useState(initial?.importerName ?? '');
+  const [counterpartyName, setCounterpartyName] = useState(initial?.counterpartyName ?? '');
+  const [country, setCountry] = useState(initial?.country ?? 'China');
+  const [pol, setPol] = useState(initial?.pol ?? 'Shanghai, CN');
+  const [pod, setPod] = useState(initial?.pod ?? 'Tanjung Priok, ID');
+  const [incoterm, setIncoterm] = useState<Incoterm>(initial?.incoterm ?? 'FOB');
+  const [commodity, setCommodity] = useState(initial?.commodity ?? '');
+  const [hsCode, setHsCode] = useState(initial?.hsCode ?? '');
+  const [currency, setCurrency] = useState<CurrencyCode>(initial?.currency ?? 'USD');
+  const [cifValue, setCifValue] = useState(String(initial?.cifValue ?? 0));
+  const [estimatedDutyIdr, setEstimatedDutyIdr] = useState(String(initial?.estimatedDutyIdr ?? 0));
+  const [billingCode, setBillingCode] = useState(initial?.billingCode ?? '');
+  const [billingPaid, setBillingPaid] = useState(initial?.billingPaid ?? false);
+  const [eta, setEta] = useState(initial?.eta ?? today);
+  const [dischargeDate, setDischargeDate] = useState(initial?.dischargeDate ?? '');
+  const [freeTimeDays, setFreeTimeDays] = useState(String(initial?.freeTimeDays ?? 7));
+  const [sppbNpeDate, setSppbNpeDate] = useState(initial?.sppbNpeDate ?? '');
+  const [lane, setLane] = useState<CustomsLane>(initial?.lane ?? 'BELUM');
+  const [status, setStatus] = useState<ShipmentStatus>(initial?.status ?? 'DRAFT');
+  const [pic, setPic] = useState(initial?.pic ?? defaultPic);
+  const [notes, setNotes] = useState(initial?.notes ?? '');
+  const [templateId, setTemplateId] = useState('tpl-bc20-umum');
+
+  const handleDirectionChange = (next: ShipmentDirection) => {
+    setDirection(next);
+    if (!initial) {
+      setDocType(next === 'import' ? 'PIB 2.0' : 'PEB 3.0');
+      setTemplateId(next === 'import' ? 'tpl-bc20-umum' : 'tpl-peb-ekspor');
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!importerName.trim() || !commodity.trim()) return;
+    const shipment: Shipment = {
+      id: initial?.id ?? generateId('shp'),
+      direction,
+      docType,
+      noAju: noAju.trim(),
+      nopen: nopen.trim(),
+      nopenDate,
+      blAwb: blAwb.trim(),
+      blDate,
+      containerNo: containerNo.trim().toUpperCase(),
+      containerSize,
+      mode,
+      vesselFlight: vesselFlight.trim(),
+      importerName: importerName.trim(),
+      counterpartyName: counterpartyName.trim(),
+      country: country.trim(),
+      pol: pol.trim(),
+      pod: pod.trim(),
+      incoterm,
+      commodity: commodity.trim(),
+      hsCode: hsCode.trim(),
+      packages: initial?.packages ?? 0,
+      grossWeightKg: initial?.grossWeightKg ?? 0,
+      cbm: initial?.cbm ?? 0,
+      currency,
+      cifValue: Number(cifValue) || 0,
+      estimatedDutyIdr: Number(estimatedDutyIdr) || 0,
+      billingCode: billingCode.trim(),
+      billingPaid,
+      eta,
+      dischargeDate,
+      freeTimeDays: Math.max(0, Number(freeTimeDays) || 0),
+      sppbNpeDate,
+      lane,
+      status,
+      pic: pic.trim(),
+      notes: notes.trim(),
+      checklist: initial?.checklist ?? instantiateChecklist(templateId, 0),
+      createdAt: initial?.createdAt ?? today,
+      updatedAt: today,
+    };
+    onSave(shipment);
+  };
+
+  return (
+    <div className="overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label="Form Shipment">
+      <form className="modal" onSubmit={handleSubmit} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <h2 className="surface-title" style={{ fontSize: '1.05rem' }}>
+            {initial ? `Edit Shipment (${initial.docType})` : 'Tambah Shipment PIB / PEB Baru'}
+          </h2>
+          <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Tutup">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="modal-body stack-md">
+          <div className="form-grid-3">
+            <div className="field">
+              <label className="field-label" htmlFor="shp-dir">Arah</label>
+              <select
+                id="shp-dir"
+                className="select"
+                value={direction}
+                onChange={(e) => handleDirectionChange(e.target.value as ShipmentDirection)}
+              >
+                <option value="import">Impor</option>
+                <option value="export">Ekspor</option>
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-doctype">Jenis Dokumen</label>
+              <select
+                id="shp-doctype"
+                className="select"
+                value={docType}
+                onChange={(e) => setDocType(e.target.value as DocType)}
+              >
+                {DOC_TYPES.map((d) => (
+                  <option key={d} value={d}>{d}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-status">Status</label>
+              <select
+                id="shp-status"
+                className="select"
+                value={status}
+                onChange={(e) => setStatus(e.target.value as ShipmentStatus)}
+              >
+                {SHIPMENT_STATUS_ORDER.map((s) => (
+                  <option key={s} value={s}>{SHIPMENT_STATUS_LABEL[s]}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="form-grid-2">
+            <div className="field">
+              <label className="field-label" htmlFor="shp-importer">
+                {direction === 'import' ? 'Importir *' : 'Eksportir *'}
+              </label>
+              <input
+                id="shp-importer"
+                className="input"
+                required
+                placeholder="PT Nama Perusahaan"
+                value={importerName}
+                onChange={(e) => setImporterName(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-counterparty">
+                {direction === 'import' ? 'Supplier / Shipper' : 'Buyer / Consignee'}
+              </label>
+              <input
+                id="shp-counterparty"
+                className="input"
+                placeholder="Nama supplier atau buyer luar negeri"
+                value={counterpartyName}
+                onChange={(e) => setCounterpartyName(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="form-grid-3">
+            <div className="field" style={{ gridColumn: 'span 2' }}>
+              <label className="field-label" htmlFor="shp-commodity">Uraian Komoditas *</label>
+              <input
+                id="shp-commodity"
+                className="input"
+                required
+                placeholder="mis. Inverter Industri, Biji Kopi Arabika, HRC Coil"
+                value={commodity}
+                onChange={(e) => setCommodity(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-hs">HS Code Utama</label>
+              <input
+                id="shp-hs"
+                className="input mono"
+                placeholder="8504.40.90"
+                value={hsCode}
+                onChange={(e) => setHsCode(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="form-grid-3">
+            <div className="field">
+              <label className="field-label" htmlFor="shp-aju">No. Aju (26 Digit CEISA)</label>
+              <input
+                id="shp-aju"
+                className="input mono"
+                value={noAju}
+                onChange={(e) => setNoAju(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-bl">No. B/L / AWB</label>
+              <input
+                id="shp-bl"
+                className="input mono"
+                placeholder="COSU6391827410"
+                value={blAwb}
+                onChange={(e) => setBlAwb(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-bl-date">Tgl B/L / AWB</label>
+              <input
+                id="shp-bl-date"
+                type="date"
+                className="input"
+                value={blDate}
+                onChange={(e) => setBlDate(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="form-grid-4">
+            <div className="field">
+              <label className="field-label" htmlFor="shp-container">No. Kontainer</label>
+              <input
+                id="shp-container"
+                className="input mono"
+                placeholder="CSNU7482910"
+                value={containerNo}
+                onChange={(e) => setContainerNo(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-size">Ukuran</label>
+              <select
+                id="shp-size"
+                className="select"
+                value={containerSize}
+                onChange={(e) => {
+                  const v = e.target.value as ContainerSize;
+                  setContainerSize(v);
+                  setMode(v === 'AIR' ? 'AIR' : v === 'LCL' ? 'SEA_LCL' : 'SEA_FCL');
+                }}
+              >
+                <option value="20GP">20GP</option>
+                <option value="40GP">40GP</option>
+                <option value="40HC">40HC</option>
+                <option value="LCL">LCL</option>
+                <option value="AIR">AIR</option>
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-lane">Jalur</label>
+              <select
+                id="shp-lane"
+                className="select"
+                value={lane}
+                onChange={(e) => setLane(e.target.value as CustomsLane)}
+              >
+                {(Object.keys(LANE_LABEL) as CustomsLane[]).map((l) => (
+                  <option key={l} value={l}>{LANE_LABEL[l]}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-pic">PIC Operasional</label>
+              <input
+                id="shp-pic"
+                className="input"
+                value={pic}
+                onChange={(e) => setPic(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="form-grid-4">
+            <div className="field">
+              <label className="field-label" htmlFor="shp-pol">POL (Pelabuhan Muat)</label>
+              <input id="shp-pol" className="input" value={pol} onChange={(e) => setPol(e.target.value)} />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-pod">POD (Pelabuhan Bongkar)</label>
+              <input id="shp-pod" className="input" value={pod} onChange={(e) => setPod(e.target.value)} />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-country">Negara Asal / Tujuan</label>
+              <input id="shp-country" className="input" value={country} onChange={(e) => setCountry(e.target.value)} />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-vessel">Vessel / Flight</label>
+              <input
+                id="shp-vessel"
+                className="input"
+                placeholder="COSCO HARMONY / V.042E"
+                value={vesselFlight}
+                onChange={(e) => setVesselFlight(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="form-grid-4">
+            <div className="field">
+              <label className="field-label" htmlFor="shp-incoterm">Incoterm</label>
+              <select
+                id="shp-incoterm"
+                className="select"
+                value={incoterm}
+                onChange={(e) => setIncoterm(e.target.value as Incoterm)}
+              >
+                {INCOTERMS.map((inc) => (
+                  <option key={inc} value={inc}>{inc}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-currency">Valuta</label>
+              <select
+                id="shp-currency"
+                className="select"
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+              >
+                {CURRENCIES.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-cif">Nilai CIF / Invoice</label>
+              <input
+                id="shp-cif"
+                type="number"
+                step="0.01"
+                min="0"
+                className="input mono"
+                value={cifValue}
+                onChange={(e) => setCifValue(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-duty">Est. Pungutan (IDR)</label>
+              <input
+                id="shp-duty"
+                type="number"
+                min="0"
+                className="input mono"
+                value={estimatedDutyIdr}
+                onChange={(e) => setEstimatedDutyIdr(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="form-grid-4">
+            <div className="field">
+              <label className="field-label" htmlFor="shp-eta">ETA</label>
+              <input id="shp-eta" type="date" className="input" value={eta} onChange={(e) => setEta(e.target.value)} />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-discharge">Tgl Sandar / Discharge</label>
+              <input
+                id="shp-discharge"
+                type="date"
+                className="input"
+                value={dischargeDate}
+                onChange={(e) => setDischargeDate(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-freetime">Free Time (hari)</label>
+              <input
+                id="shp-freetime"
+                type="number"
+                min="0"
+                className="input mono"
+                value={freeTimeDays}
+                onChange={(e) => setFreeTimeDays(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-sppb">Tgl SPPB / NPE</label>
+              <input
+                id="shp-sppb"
+                type="date"
+                className="input"
+                value={sppbNpeDate}
+                onChange={(e) => setSppbNpeDate(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="form-grid-3">
+            <div className="field">
+              <label className="field-label" htmlFor="shp-nopen">No. Daftar (Nopen)</label>
+              <input id="shp-nopen" className="input mono" value={nopen} onChange={(e) => setNopen(e.target.value)} />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-nopen-date">Tgl Nopen</label>
+              <input
+                id="shp-nopen-date"
+                type="date"
+                className="input"
+                value={nopenDate}
+                onChange={(e) => setNopenDate(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="shp-billing">Kode Billing DJBC</label>
+              <input
+                id="shp-billing"
+                className="input mono"
+                placeholder="82026..."
+                value={billingCode}
+                onChange={(e) => setBillingCode(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="row-between">
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.83rem', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                className="check-box"
+                style={{ marginTop: 0 }}
+                checked={billingPaid}
+                onChange={(e) => setBillingPaid(e.target.checked)}
+              />
+              Billing sudah dibayar / NTPN terbit
+            </label>
+
+            {!initial && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <label className="text-xs text-muted" htmlFor="shp-tpl">Template Checklist:</label>
+                <select
+                  id="shp-tpl"
+                  className="select select-sm"
+                  style={{ width: 'auto' }}
+                  value={templateId}
+                  onChange={(e) => setTemplateId(e.target.value)}
+                >
+                  {CHECKLIST_TEMPLATES.map((t) => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          <div className="field">
+            <label className="field-label" htmlFor="shp-notes">Catatan / Kendala</label>
+            <textarea
+              id="shp-notes"
+              className="textarea"
+              placeholder="Catatan bahandle, revisi LS, jadwal trucking, dll."
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="modal-footer">
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
+            Batal
+          </button>
+          <button id="btn-save-shipment" type="submit" className="btn btn-primary">
+            {initial ? 'Simpan Perubahan' : 'Simpan Shipment'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
