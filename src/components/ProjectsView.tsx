@@ -109,7 +109,6 @@ export function ProjectsView({
     optionsForCompany(initialCompanyFilter || 'AA')[0].code
   );
   const [npHasBc25, setNpHasBc25] = useState(false);
-  const [npSkRef, setNpSkRef] = useState('');
   const [npNeedsLartasDi, setNpNeedsLartasDi] = useState(false);
   const [prjName, setPrjName] = useState('');
   const [prjCode, setPrjCode] = useState('');
@@ -132,9 +131,8 @@ export function ProjectsView({
       currentOptSpec.buildDocs({
         hasBc25: npHasBc25,
         needsLartasDi: npNeedsLartasDi,
-        skRef: npSkRef,
       }),
-    [currentOptSpec, npHasBc25, npNeedsLartasDi, npSkRef]
+    [currentOptSpec, npHasBc25, npNeedsLartasDi]
   );
 
   const byCompany = useMemo(() => {
@@ -240,7 +238,6 @@ export function ProjectsView({
       checklist: opt.buildDocs({
         hasBc25: npCompany === 'AA' && npHasBc25,
         needsLartasDi: npCompany === 'SIM' && npNeedsLartasDi,
-        skRef: npSkRef,
       }),
       createdAt: today,
       updatedAt: today,
@@ -265,7 +262,6 @@ export function ProjectsView({
       setBlAwb('');
       setContainerNo('');
       setNpHasBc25(false);
-      setNpSkRef('');
       setNpNeedsLartasDi(false);
       setNotes('');
       onNotify(`Project ${company.name} dibuat dengan checklist otomatis.`);
@@ -1235,7 +1231,7 @@ export function ProjectsView({
               </div>
 
               {npCompany === 'AA' && (
-                <div className="notice notice-teal" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+                <div className="notice notice-teal">
                   <label className="text-xs row-gap" style={{ cursor: 'pointer', fontWeight: 600 }}>
                     <input
                       type="checkbox"
@@ -1244,13 +1240,6 @@ export function ProjectsView({
                     />
                     Aktifkan lanjutan BC 2.5 sekarang (butuh LS)
                   </label>
-                  <input
-                    className="input input-sm mono"
-                    style={{ maxWidth: 220 }}
-                    placeholder="No. Surat Keputusan (opsional)"
-                    value={npSkRef}
-                    onChange={(e) => setNpSkRef(e.target.value)}
-                  />
                 </div>
               )}
 
