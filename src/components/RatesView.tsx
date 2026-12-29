@@ -51,6 +51,12 @@ const MAJOR_LABELS: Record<CurrencyCode, string> = {
   IDR: 'Rupiah Indonesia',
 };
 
+function cleanCurrencyName(name: string, code: string): string {
+  const withoutCode = name.replace(new RegExp(`\\s*\\(${code}\\)\\s*$`, 'i'), '').trim();
+  const deduped = withoutCode.replace(/\b([A-Za-z]+)\s+\1\b/gi, '$1').trim();
+  return deduped || code;
+}
+
 export function RatesView({ ndpbmRates, kursMeta, onRefreshKurs }: RatesViewProps) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<RateFilter>('all');
@@ -58,7 +64,7 @@ export function RatesView({ ndpbmRates, kursMeta, onRefreshKurs }: RatesViewProp
   const rows: KursApiRow[] = useMemo(
     () =>
       kursMeta.allRates.length > 0
-        ? kursMeta.allRates
+        ? kursMeta.allRates.map((r) => ({ ...r, name: cleanCurrencyName(r.name, r.code) }))
         : (['USD', 'EUR', 'CNY', 'SGD', 'JPY', 'KRW', 'IDR'] as CurrencyCode[]).map((code) => ({
             code,
             name: MAJOR_LABELS[code] || code,
@@ -282,7 +288,7 @@ export function RatesView({ ndpbmRates, kursMeta, onRefreshKurs }: RatesViewProp
             <input
               type="search"
               className="input input-sm"
-              placeholder="Cari kode atau nama mata uang (mis. USD, AUD, Yen)..."
+              placeholder="Cari kode / mata uang (USD, JPY)..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
