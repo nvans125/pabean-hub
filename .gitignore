@@ -1,21 +1,7 @@
-# Dependencies & build output
-node_modules/
-dist/
-coverage/
-*.tsbuildinfo
-
-# Logs & OS
-*.log
 .DS_Store
 Thumbs.db
-
-# Env & local databases
+vendor/
+config/config.local.php
+*.log
 .env
 .env.*
-database/*.sqlite*
-database/*.db
-
-# Editor
-.vscode/*
-!.vscode/extensions.json
-.idea/

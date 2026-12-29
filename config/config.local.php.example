@@ -1,0 +1,15 @@
+<?php
+
+declare(strict_types=1);
+
+// Salin file ini menjadi config.local.php dan sesuaikan kredensial MySQL Anda (Laragon/XAMPP/cPanel/VPS).
+return [
+    'db' => [
+        'host' => '127.0.0.1',
+        'port' => '3306',
+        'name' => 'pabean_hub',
+        'user' => 'root',
+        'pass' => '',
+        'charset' => 'utf8mb4',
+    ],
+];

@@ -9,29 +9,52 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php-version: ['8.2', '8.3']
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: pabean_hub_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
         with:
-          node-version: '22'
+          php-version: ${{ matrix.php-version }}
+          extensions: pdo, pdo_mysql, curl, dom, json, mbstring
+          coverage: none
 
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      - name: Lint PHP files
+        run: find public src templates config tests router.php -name '*.php' -print0 | xargs -0 -n1 php -l
 
-      - name: Typecheck
-        run: npm run typecheck
+      - name: Verify zero legacy references
+        run: |
+          if grep -riE "\bppjk\b" public src templates config database router.php composer.json; then
+            echo "Found forbidden legacy reference!"
+            exit 1
+          fi
 
-      - name: Lint
-        run: npm run lint
-
-      - name: Unit tests
-        run: npm test
-
-      - name: Production build
-        run: npm run build
-
-      - name: Check server syntax
-        run: node --check server.js
+      - name: Run unit and MySQL integration tests
+        env:
+          RUN_DB_TESTS: '1'
+          DB_HOST: 127.0.0.1
+          DB_PORT: '3306'
+          DB_NAME: pabean_hub_test
+          DB_USER: root
+          DB_PASS: root
+        run: php tests/run.php

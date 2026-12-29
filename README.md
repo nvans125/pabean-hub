@@ -1,69 +1,86 @@
-# Pabean Hub
+# Pabean Hub (PHP + MySQL + Bootstrap 5)
 
-Aplikasi web **Export-Import** untuk **PPJK** (Pengusaha Pengurusan Jasa Kepabeanan) dan **Importir Indonesia** — lengkap dengan **Tracking Project hingga Closing / Selesai**, checklist dokumen kelengkapan **PIB**, kalkulator **Bea Masuk & PDRI**, **CBM & Kontainer**, referensi **HS Code**, serta backup/ekspor data.
+Aplikasi web operasional **Full Importir** berbasis **PHP 8.1+**, **MySQL / MariaDB (PDO)**, dan **Bootstrap 5.3.3 + Bootstrap Icons 1.11.3** (disimpan lokal/offline di `public/assets/vendor/`). Dirancang untuk pemakaian pribadi **tanpa login** agar pengelolaan impor dari awal hingga **Closing** lebih cepat dan terpusat.
 
-- **Live Demo / Web Publik:** https://pabean-hub.cloud.run (alternatif: https://pabean-hub-524286793569.asia-east1.run.app)
-- **Versi PHP 8 + SQLite:** Disimpan lengkap pada branch [`php-legacy`](https://github.com/nvans125/pabean-hub/tree/php-legacy)
+## Perusahaan & Aturan Dokumen Otomatis
+
+Setiap kali menambah project baru, checklist dokumen dibuat otomatis sesuai perusahaan dan opsi dokumen:
+
+| Kode | Perusahaan | Jenis / Opsi | Dokumen Otomatis |
+| --- | --- | --- | --- |
+| **AA** | **PT. Artha Adipersada** | `BC 2.3` (lanjutan `BC 2.5`) | `BL`, `INVPL`, `ECOO`, **`SURAT KEPUTUSAN` (otomatis terisi)** + bagian lanjutan **`BC 2.5`** yang mengaktifkan **`LS` (Laporan Surveyor)** |
+| **AMA** | **PT. Agro Mandiri Abadi** | Opsi 1 — `BC 2.0` Lartas SKI | `BL`, `INVPL`, `ECOO`, `SKI` |
+| **AMA** | **PT. Agro Mandiri Abadi** | Opsi 2 — `BC 2.0` Karantina | `BL`, `INVPL`, `ECOO`, `COA`, `PHYTO`, `HEALTH`, `PRIOR` |
+| **SIM** | **CV. Sarana Inti Maju** | `BC 2.0` | `BL`, `INVPL`, `ECOO`, **`LARTAS DI` (opsional / bisa diaktifkan jika dibutuhkan)** |
 
 ## Fitur Utama
 
-### Operasional Kepabeanan
-- **Tracking Project & Dokumen PIB** — Buat project baru dengan **Nama Project**, kode otomatis (`PRJ-YYYY-XXX`), target closing, tahapan 7 langkah (`Draft Dokumen` → `SPPB / NPE` → `Closing / Selesai`), dan **checklist dokumen kelengkapan PIB** interaktif (centang langsung jika sudah ada, tambah/hapus dokumen kustom, dan tombol **Closing / Selesai**).
-- **Ringkasan Operasional** — KPI project aktif (Impor/Ekspor), pengawasan batas *free time* demurrage, estimasi pungutan belum lunas, dan distribusi jalur kepabeanan (Hijau, Kuning, Merah, MITA/AEO, Belum Tetap).
-- **Shipment PIB / PEB** — Kelola dokumen `PIB 2.0`, `BC 2.3`, `BC 1.6`, `PEB 3.0`, `BC 2.5`, dan `BC 4.0` lengkap dengan No. Aju 26 digit CEISA, Nopen, B/L atau AWB, nomor kontainer, kode billing, panel detail *slide-over*, salin update WhatsApp, filter pencarian, dan ekspor CSV ramah Excel (UTF-8 BOM).
-- **Checklist Dokumen & Lartas** — Template standar (`BC 2.0 Umum`, `SKA/FTA`, `Lartas PI/LS/BPOM/SNI`, `PEB Ekspor`) dan generator pesan WA *Request Kekurangan Dokumen*.
-- **Pencarian Cepat (`Ctrl+K`)** — Cari instan nama/kode project, No. Aju, B/L, nomor kontainer, HS Code, atau nama importir.
+1. **Tracking 1 Project Berurutan (Awal &rarr; Closing)**
+   - Alur 6 tahap per project:
+     - **AA (`BC 2.3`)**: `1. Dok. BC 2.3` &rarr; `2. Submit BC 2.3` &rarr; `3. Masuk KB/TPB` &rarr; `4. BC 2.5 & LS` &rarr; `5. SPPB / Keluar` &rarr; `6. Closing`
+     - **AMA & SIM (`BC 2.0`)**: `1. Persiapan Dok.` &rarr; `2. Submit BC 2.0` &rarr; `3. Validasi / Jalur` &rarr; `4. Billing & Bayar` &rarr; `5. SPPB & Bongkar` &rarr; `6. Closing`
+   - Centang dokumen AJAX real-time, simpan nomor referensi dokumen, tambah dokumen tambahan, dan konfirmasi otomatis jika akan *Closing* padahal masih ada dokumen wajib yang kurang.
+   - Tombol salin ringkasan & daftar kekurangan dokumen untuk WhatsApp.
+2. **Pusat Reminder (3 Jenis)**
+   - **Dokumen belum lengkap** pada project aktif.
+   - **Project belum closing / kurang dokumen saat closing** (termasuk lewat target closing atau `BC 2.5 / LS` belum selesai).
+   - **ETA / Kapal datang** (bisa diatur rentang harinya di *Data & Pengaturan*).
+3. **Kurs Pajak (NDPBM) Kemenkeu Otomatis**
+   - Sinkronisasi otomatis langsung dari `https://fiskal.kemenkeu.go.id/informasi-publik/kurs-pajak` (memuat Nomor KMK, periode berlaku, dan normalisasi **JPY per 1 Yen** dari satuan 100 Yen).
+   - Tersedia tombol **Update Sekarang** dan input manual jika server sedang offline.
+4. **Alat Bantu Impor**
+   - **Kalkulator Bea Masuk & PDRI** (terhubung otomatis ke Kurs Pajak live, mendukung BM MFN/FTA, BMT, PPN, PPh 22, biaya lokal, dan simpan riwayat simulasi).
+   - **Database HS Code** (tambah & hapus custom HS Code).
+   - **Kalkulator CBM & Muat Kontainer** (`20' GP`, `40' GP`, `40' HC`, Sea LCL, Air chargeable weight).
+   - **Ekspor CSV & Backup JSON** serta pengaturan reminder/kurs.
 
-### Kalkulasi & Referensi
-- **Kalkulator Bea Masuk, PDRI & Landed Cost** — Multi-HS Code dengan alokasi proporsional *freight* & asuransi sesuai Incoterms (`EXW`, `FOB`, `CFR`, `CIF`, `DAP`, `DDP`), pembulatan ke atas Rp 1.000, skema `PPN 11%` / `DPP Nilai Lain 11/12` / `PPN 12%`, `PPh Pasal 22`, perbandingan **MFN vs SKA/FTA**, simpan riwayat, cetak PDF, dan salin WA.
-- **Referensi HS Code (BTKI)** — Katalog contoh HS Code dengan tarif BM MFN/FTA, BMT, indikator Lartas, CRUD HS Code kustom, dan tombol **Hitung**.
-- **Kalkulator CBM & Kontainer** — Volume karton (m³), berat volumetrik Air Cargo (`÷ 6.000`), *chargeable weight* Sea LCL (`W/M`), dan utilisasi kontainer `20' GP`, `40' GP`, dan `40' HC`.
+## Cara Menjalankan
 
-### Data & Pengaturan
-- **Data & Pengaturan** — Kurs pajak (NDPBM) default, backup/pulihkan JSON, ekspor CSV, dan muat ulang data contoh.
-
-## Arsitektur
-
-- **Frontend:** React 19, TypeScript, Vite, Vanilla CSS
-- **Runtime Server:** Node.js (`server.js` static SPA server + `/healthz`)
-- **Autentikasi & Data:** Firebase Authentication (Google Sign-In) & Cloud Firestore Enterprise dengan aturan keamanan berbasis pemilik akun (`firestore.rules`)
-- **Hosting:** Google Cloud Run (`asia-east1`)
-- **CI:** GitHub Actions (`.github/workflows/ci.yml`) — `typecheck`, `lint`, `test`, `build`, dan `node --check server.js`
-
-Pengunjung yang belum login dapat meninjau mode pratinjau data contoh (baca saja). Masuk dengan akun Google untuk menyimpan dan menyinkronkan data project Anda secara pribadi.
-
-## Menjalankan Secara Lokal
-
-Prasyarat: **Node.js 22+** (atau Bun 1.2+).
+### 1. Menggunakan Docker Compose (Tercepat)
 
 ```bash
-git clone https://github.com/nvans125/pabean-hub.git
-cd pabean-hub
-npm install
-npm run dev
+docker compose up -d --build
 ```
 
-Untuk build produksi lokal:
+Akses di `http://localhost:8000` (database MySQL 8.4 otomatis bermigrasi dan terisi data awal 3 perusahaan + contoh project).
+
+### 2. Menggunakan Laragon / XAMPP / PHP + MySQL Lokal
+
+1. Pastikan PHP **8.1+** dengan ekstensi `pdo_mysql`, `curl`, `dom`, `mbstring`, `json` serta **MySQL / MariaDB** sudah aktif.
+2. Buat database kosong bernama `pabean_hub`.
+   - Tabel dan data awal akan dibuat otomatis saat aplikasi pertama kali dibuka, atau bisa impor manual dari [`database/schema.sql`](database/schema.sql).
+3. Sesuaikan kredensial database bila perlu dengan menyalin `config/config.local.php.example` menjadi `config/config.local.php` (file ini tidak di-commit ke Git) atau set environment variable `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`.
+4. Jalankan server lokal:
 
 ```bash
-npm run typecheck
-npm run lint
-npm test
-npm run build
-node server.js
+php -S 127.0.0.1:8000 router.php
 ```
 
-## Deploy & Otomasi GitHub (CI/CD)
+Lalu buka `http://127.0.0.1:8000` di browser Anda.
 
-Saat ini layanan publik berjalan di **Google Cloud Run Starter Tier** (`asia-east1`), yang mendukung deploy cepat tanpa billing namun tidak mengaktifkan Cloud Build / GitHub Triggers otomatis.
-- Setiap revisi di branch `main` otomatis diverifikasi oleh **GitHub Actions CI**.
-- Untuk mengaktifkan deploy otomatis (*push to live*) langsung dari GitHub ke Cloud Run, Anda dapat meningkatkan proyek ke Google Cloud berbayar (*pay-as-you-go*) dan menghubungkan GitHub Trigger / Workload Identity Federation pada workflow deploy.
+### 3. Deploy ke Hosting PHP + MySQL (cPanel / VPS)
 
-## Catatan Keamanan & Regulasi
+- Arahkan document root ke folder `public/`.
+- Buat database MySQL dan isi `config/config.local.php` sesuai kredensial hosting.
+- Pastikan ekstensi `pdo_mysql`, `curl`, `dom` aktif agar auto-update Kurs Pajak Kemenkeu berjalan lancar.
 
-- **Keamanan Data:** Aturan keamanan [`firestore.rules`](./firestore.rules) membatasi seluruh operasi baca/tulis hanya untuk pemilik data (`ownerId == request.auth.uid`) dengan validasi skema dan ukuran field. Lakukan tinjauan keamanan tambahan sebelum membagikan aplikasi untuk skala organisasi besar.
-- **Catatan Regulasi:** Kurs NDPBM mingguan Kemenkeu, klasifikasi HS Code BTKI 2022, BMT/BMAD/BMTP, dan ketentuan Lartas wajib diverifikasi ulang melalui **INSW (`insw.go.id`)** atau **CEISA 4.0** sebelum submit PIB/PEB.
+> **Catatan Hosting Google Cloud Starter Tier:** Layanan Google Cloud Starter Tier sebelumnya hanya mendukung static/Node.js + Firestore dan tidak menyediakan MySQL untuk aplikasi PHP + MySQL secara langsung tanpa upgrade ke project GCP berbayar. Karena itu, versi PHP + MySQL ini siap dijalankan di Laragon, XAMPP, Docker, VPS, atau shared hosting cPanel PHP/MySQL.
 
-## Lisensi
+## Pengujian Otomatis
 
-Dirilis di bawah [MIT License](./LICENSE).
+```bash
+# Unit test saja
+php tests/run.php
+
+# Unit test + integrasi MySQL nyata
+RUN_DB_TESTS=1 DB_USER=root DB_PASS=root php tests/run.php
+
+# Tambahan uji sinkronisasi live Kemenkeu
+RUN_DB_TESTS=1 RUN_LIVE_KURS_TEST=1 DB_USER=root DB_PASS=root php tests/run.php
+```
+
+## Branch Cadangan di GitHub
+
+- **`main`** — Versi terbaru **PHP 8 + MySQL + Bootstrap 5.3** (Full Importir, tanpa login).
+- **`react-firebase-backup`** — Cadangan versi React + TypeScript + Firebase/Firestore (masih berjalan di Cloud Run `https://pabean-eksim.cloud.run`).
+- **`php-legacy`** — Arsip versi awal PHP + SQLite.
