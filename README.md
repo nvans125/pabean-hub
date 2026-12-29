@@ -2,7 +2,7 @@
 
 Aplikasi web **Export-Import** untuk **PPJK** (Pengusaha Pengurusan Jasa Kepabeanan) dan **Importir Indonesia** — lengkap dengan **Tracking Project hingga Closing / Selesai**, checklist dokumen kelengkapan **PIB**, kalkulator **Bea Masuk & PDRI**, **CBM & Kontainer**, referensi **HS Code**, serta backup/ekspor data.
 
-- **Live Demo / Web Publik:** https://pabean-eksim.cloud.run (alternatif: https://pabean-hub-578637928596.asia-southeast1.run.app)
+- **Live Demo / Web Publik:** https://pabean-hub.cloud.run (alternatif: https://pabean-hub-524286793569.asia-east1.run.app)
 - **Versi PHP 8 + SQLite:** Disimpan lengkap pada branch [`php-legacy`](https://github.com/nvans125/pabean-hub/tree/php-legacy)
 
 ## Fitur Utama
@@ -27,7 +27,7 @@ Aplikasi web **Export-Import** untuk **PPJK** (Pengusaha Pengurusan Jasa Kepabea
 - **Frontend:** React 19, TypeScript, Vite, Vanilla CSS
 - **Runtime Server:** Node.js (`server.js` static SPA server + `/healthz`)
 - **Autentikasi & Data:** Firebase Authentication (Google Sign-In) & Cloud Firestore Enterprise dengan aturan keamanan berbasis pemilik akun (`firestore.rules`)
-- **Hosting:** Google Cloud Run (`asia-southeast1`)
+- **Hosting:** Google Cloud Run (`asia-east1`)
 - **CI:** GitHub Actions (`.github/workflows/ci.yml`) — `typecheck`, `lint`, `test`, `build`, dan `node --check server.js`
 
 Pengunjung yang belum login dapat meninjau mode pratinjau data contoh (baca saja). Masuk dengan akun Google untuk menyimpan dan menyinkronkan data project Anda secara pribadi.
@@ -55,7 +55,7 @@ node server.js
 
 ## Deploy & Otomasi GitHub (CI/CD)
 
-Saat ini layanan publik berjalan di **Google Cloud Run Starter Tier** (`asia-southeast1`), yang mendukung deploy cepat tanpa billing namun tidak mengaktifkan Cloud Build / GitHub Triggers otomatis.
+Saat ini layanan publik berjalan di **Google Cloud Run Starter Tier** (`asia-east1`), yang mendukung deploy cepat tanpa billing namun tidak mengaktifkan Cloud Build / GitHub Triggers otomatis.
 - Setiap revisi di branch `main` otomatis diverifikasi oleh **GitHub Actions CI**.
 - Untuk mengaktifkan deploy otomatis (*push to live*) langsung dari GitHub ke Cloud Run, Anda dapat meningkatkan proyek ke Google Cloud berbayar (*pay-as-you-go*) dan menghubungkan GitHub Trigger / Workload Identity Federation pada workflow deploy.
 
