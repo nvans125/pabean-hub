@@ -145,6 +145,27 @@ export default function App() {
         </header>
 
         <main className="page-content">
+          {store.syncError && (
+            <div
+              className="notice notice-red no-print"
+              role="alert"
+              style={{
+                marginBottom: 18,
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+              }}
+            >
+              <span className="text-xs">{store.syncError}</span>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => window.location.reload()}
+              >
+                Muat Ulang
+              </button>
+            </div>
+          )}
           {authUi.authReady && !authUi.user && (
             <div
               className="notice notice-teal no-print"
@@ -320,11 +341,13 @@ export default function App() {
           initial={editingShipment}
           defaultPic={state.company.defaultPic}
           onClose={() => setFormOpen(false)}
-          onSave={(shipment) => {
-            store.upsertShipment(shipment);
+          onSave={async (shipment) => {
+            const savedId = await store.upsertShipment(shipment);
+            if (!savedId) return false;
             setFormOpen(false);
-            setSelectedShipmentId(shipment.id);
+            setSelectedShipmentId(savedId);
             notify(editingShipment ? 'Perubahan shipment disimpan.' : 'Shipment baru ditambahkan.');
+            return true;
           }}
         />
       )}

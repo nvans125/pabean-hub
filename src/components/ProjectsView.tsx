@@ -38,18 +38,18 @@ interface ProjectsViewProps {
   shipments: Shipment[];
   defaultPic: string;
   isEmptyAccount: boolean;
-  onSeedDemo: () => void;
-  onUpsertShipment: (shipment: Shipment) => void;
+  onSeedDemo: () => Promise<boolean> | void;
+  onUpsertShipment: (shipment: Shipment) => Promise<string | null> | string | null | void;
   onEditShipment: (shipment: Shipment) => void;
-  onDeleteShipment: (id: string) => void;
-  onToggleChecklist: (shipmentId: string, itemId: string) => void;
+  onDeleteShipment: (id: string) => Promise<boolean> | void;
+  onToggleChecklist: (shipmentId: string, itemId: string) => Promise<boolean> | void;
   onAddChecklistItem: (
     shipmentId: string,
     label: string,
     required: boolean,
     category: ChecklistItem['category']
-  ) => void;
-  onDeleteChecklistItem: (shipmentId: string, itemId: string) => void;
+  ) => Promise<boolean> | void;
+  onDeleteChecklistItem: (shipmentId: string, itemId: string) => Promise<boolean> | void;
   onNotify: (msg: string) => void;
 }
 
@@ -72,6 +72,8 @@ export function ProjectsView({
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string>(shipments[0]?.id ?? '');
   const [createOpen, setCreateOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   // Add custom PIB doc state
   const [newDocLabel, setNewDocLabel] = useState('');
@@ -131,9 +133,15 @@ export function ProjectsView({
   const selected =
     shipments.find((s) => s.id === selectedId) ?? filtered[0] ?? activeList[0] ?? shipments[0] ?? null;
 
-  const handleCreateProject = (e: React.FormEvent) => {
+  const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!prjName.trim() || !importerName.trim()) return;
+    if (isSubmitting) return;
+    if (!prjName.trim() || !importerName.trim()) {
+      setCreateError('Nama Project dan Importir / Klien wajib diisi.');
+      return;
+    }
+    setCreateError(null);
+    setIsSubmitting(true);
     const id = generateId('shp');
     const created: Shipment = {
       id,
@@ -182,19 +190,30 @@ export function ProjectsView({
       createdAt: today,
       updatedAt: today,
     };
-    onUpsertShipment(created);
-    setSelectedId(id);
-    setCreateOpen(false);
-    setPrjName('');
-    setPrjCode('');
-    setImporterName('');
-    setBlAwb('');
-    setContainerNo('');
-    setNotes('');
-    onNotify('Project baru dibuat lengkap dengan checklist dokumen PIB.');
+    try {
+      const savedId = await onUpsertShipment(created);
+      if (!savedId) {
+        setCreateError('Gagal menyimpan project. Pastikan Anda sudah masuk akun Google dan coba lagi.');
+        return;
+      }
+      setTab('active');
+      setSelectedId(savedId);
+      setCreateOpen(false);
+      setPrjName('');
+      setPrjCode('');
+      setImporterName('');
+      setBlAwb('');
+      setContainerNo('');
+      setNotes('');
+      onNotify('Project baru dibuat lengkap dengan checklist dokumen PIB.');
+    } catch {
+      setCreateError('Terjadi kesalahan saat menyimpan project. Silakan coba lagi.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleToggleClosing = (s: Shipment) => {
+  const handleToggleClosing = async (s: Shipment) => {
     const isClosed = s.status === 'DONE';
     if (!isClosed) {
       const prog = getChecklistProgress(s);
@@ -206,20 +225,23 @@ export function ProjectsView({
       ) {
         return;
       }
-      onUpsertShipment({ ...s, status: 'DONE', closedAt: getTodayIso() });
+      const ok = await onUpsertShipment({ ...s, status: 'DONE', closedAt: getTodayIso() });
+      if (!ok) return;
       setTab('closed');
       onNotify('Project ditandai Closing / Selesai.');
     } else {
-      onUpsertShipment({ ...s, status: 'RELEASED', closedAt: '' });
+      const ok = await onUpsertShipment({ ...s, status: 'RELEASED', closedAt: '' });
+      if (!ok) return;
       setTab('active');
       onNotify('Project dibuka kembali.');
     }
   };
 
-  const handleAddDoc = (e: React.FormEvent) => {
+  const handleAddDoc = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selected || !newDocLabel.trim()) return;
-    onAddChecklistItem(selected.id, newDocLabel.trim(), newDocRequired, newDocCategory);
+    const ok = await onAddChecklistItem(selected.id, newDocLabel.trim(), newDocRequired, newDocCategory);
+    if (ok === false) return;
     setNewDocLabel('');
     onNotify('Dokumen PIB ditambahkan ke checklist.');
   };
@@ -765,6 +787,11 @@ export function ProjectsView({
               </button>
             </div>
             <div className="modal-body stack-md">
+              {createError && (
+                <div className="notice notice-red" role="alert">
+                  <span className="text-xs">{createError}</span>
+                </div>
+              )}
               <div className="field">
                 <label className="field-label" htmlFor="new-prj-name">Nama Project *</label>
                 <input
@@ -871,11 +898,24 @@ export function ProjectsView({
               </div>
             </div>
             <div className="modal-footer">
-              <button type="button" className="btn btn-secondary" onClick={() => setCreateOpen(false)}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setCreateError(null);
+                  setCreateOpen(false);
+                }}
+              >
                 Batal
               </button>
-              <button id="btn-submit-project" type="submit" className="btn btn-primary">
-                Simpan &amp; Mulai Tracking
+              <button
+                id="btn-submit-project"
+                type="submit"
+                className="btn btn-primary"
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? 'Menyimpan...' : 'Simpan & Mulai Tracking'}
               </button>
             </div>
           </form>

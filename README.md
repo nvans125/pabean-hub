@@ -2,7 +2,7 @@
 
 Aplikasi web **Export-Import** untuk **PPJK** (Pengusaha Pengurusan Jasa Kepabeanan) dan **Importir Indonesia** — lengkap dengan **Tracking Project hingga Closing / Selesai**, checklist dokumen kelengkapan **PIB**, kalkulator **Bea Masuk & PDRI**, **CBM & Kontainer**, referensi **HS Code**, direktori relasi, dan pembuat penawaran jasa PPJK.
 
-- **Live Demo / Web Publik:** https://pabean-hub-578637928596.asia-southeast1.run.app
+- **Live Demo / Web Publik:** https://pabean-eksim.cloud.run (alternatif: https://pabean-hub-578637928596.asia-southeast1.run.app)
 - **Versi PHP 8 + SQLite:** Disimpan lengkap pada branch [`php-legacy`](https://github.com/nvans125/pabean-hub/tree/php-legacy)
 
 ## Fitur Utama

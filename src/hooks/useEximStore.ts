@@ -27,7 +27,7 @@ import type {
   Shipment,
 } from '../types/exim';
 import { createSeedState } from '../data/seedData';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
+import { auth, db, googleProvider, OperationType, type OperationTypeValue } from '../firebase';
 import { generateId, getTodayIso } from '../lib/format';
 
 export interface AuthUiState {
@@ -82,10 +82,46 @@ function scopedId(uid: string, rawId: string): string {
   return `${prefix}${cleanRaw || Date.now().toString(36)}`;
 }
 
+function extractErrorMessage(err: unknown): string {
+  if (typeof err === 'object' && err !== null) {
+    const code = 'code' in err ? String((err as { code?: unknown }).code) : '';
+    const msg = 'message' in err ? String((err as { message?: unknown }).message) : '';
+    if (code === 'permission-denied') {
+      return 'Akses data ditolak (permission-denied). Silakan coba keluar lalu masuk kembali.';
+    }
+    if (code === 'unavailable' || code === 'network-request-failed') {
+      return 'Koneksi ke server sedang bermasalah. Periksa jaringan Anda lalu coba lagi.';
+    }
+    if (code) {
+      return `Gagal memproses data (${code}). ${msg}`.trim();
+    }
+    if (msg) return msg;
+  }
+  return String(err);
+}
+
+function logFirestoreError(error: unknown, operationType: OperationTypeValue, path: string | null): string {
+  const u = auth.currentUser;
+  const errInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path,
+    authInfo: {
+      userId: u?.uid ?? null,
+      email: u?.email ?? null,
+      emailVerified: u?.emailVerified ?? null,
+      isAnonymous: u?.isAnonymous ?? null,
+    },
+  };
+  console.error('Firestore Error:', JSON.stringify(errInfo));
+  return extractErrorMessage(error);
+}
+
 export function useEximStore(onNotify?: (msg: string) => void) {
   const [seedState] = useState<EximWorkspaceState>(() => createSeedState());
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [needsBrowserFallback, setNeedsBrowserFallback] = useState(
     () => window.self !== window.top
   );
@@ -120,6 +156,7 @@ export function useEximStore(onNotify?: (msg: string) => void) {
       clearSubs();
       setUser(currentUser);
       setAuthReady(true);
+      setSyncError(null);
 
       if (!currentUser) {
         setProjects([]);
@@ -141,6 +178,11 @@ export function useEximStore(onNotify?: (msg: string) => void) {
           setCloudLoaded(true);
         }
       };
+      const handleListenerErr = (err: unknown, op: OperationTypeValue, path: string) => {
+        const message = logFirestoreError(err, op, path);
+        setSyncError(`Sinkronisasi ${path} gagal: ${message}`);
+        onNotify?.(message);
+      };
 
       unsubs.push(
         onSnapshot(
@@ -149,9 +191,10 @@ export function useEximStore(onNotify?: (msg: string) => void) {
             const list = snap.docs.map((d) => ({ ...(d.data() as Shipment), id: d.id }));
             list.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
             setProjects(list);
+            setSyncError(null);
             markLoaded('projects');
           },
-          (err) => handleFirestoreError(err, OperationType.LIST, 'projects')
+          (err) => handleListenerErr(err, OperationType.LIST, 'projects')
         )
       );
 
@@ -164,7 +207,7 @@ export function useEximStore(onNotify?: (msg: string) => void) {
             setPartners(list);
             markLoaded('partners');
           },
-          (err) => handleFirestoreError(err, OperationType.LIST, 'partners')
+          (err) => handleListenerErr(err, OperationType.LIST, 'partners')
         )
       );
 
@@ -177,7 +220,7 @@ export function useEximStore(onNotify?: (msg: string) => void) {
             setHsCodes(list);
             markLoaded('hs');
           },
-          (err) => handleFirestoreError(err, OperationType.LIST, 'hsCodes')
+          (err) => handleListenerErr(err, OperationType.LIST, 'hsCodes')
         )
       );
 
@@ -190,7 +233,7 @@ export function useEximStore(onNotify?: (msg: string) => void) {
             setSavedCalculations(list.slice(0, 15));
             markLoaded('calcs');
           },
-          (err) => handleFirestoreError(err, OperationType.LIST, 'calculations')
+          (err) => handleListenerErr(err, OperationType.LIST, 'calculations')
         )
       );
 
@@ -210,7 +253,7 @@ export function useEximStore(onNotify?: (msg: string) => void) {
             }
             markLoaded('settings');
           },
-          (err) => handleFirestoreError(err, OperationType.GET, `workspaceSettings/${uid}`)
+          (err) => handleListenerErr(err, OperationType.GET, `workspaceSettings/${uid}`)
         )
       );
     });
@@ -219,7 +262,7 @@ export function useEximStore(onNotify?: (msg: string) => void) {
       clearSubs();
       unsubAuth();
     };
-  }, [seedState]);
+  }, [seedState, onNotify]);
 
   const signInWithGoogle = useCallback(async (): Promise<User | null> => {
     if (window.location.hostname === '127.0.0.1') {
@@ -257,13 +300,13 @@ export function useEximStore(onNotify?: (msg: string) => void) {
     return signedIn?.uid ?? null;
   }, [signInWithGoogle]);
 
-  const seedDemoIntoAccount = useCallback(async () => {
+  const seedDemoIntoAccount = useCallback(async (): Promise<boolean> => {
     const wasAlreadySignedIn = Boolean(auth.currentUser);
     const uid = await ensureSignedIn();
-    if (!uid) return;
+    if (!uid) return false;
     if (wasAlreadySignedIn && !cloudLoaded) {
       onNotify?.('Data akun masih dimuat. Silakan coba lagi sebentar lagi.');
-      return;
+      return false;
     }
     try {
       const fresh = createSeedState();
@@ -271,13 +314,13 @@ export function useEximStore(onNotify?: (msg: string) => void) {
       const existingProjectsById = new Map(projects.map((p) => [p.id, p]));
       const existingCalcsById = new Map(savedCalculations.map((c) => [c.id, c]));
 
+      const nextProjects: Shipment[] = [];
       fresh.shipments.forEach((s) => {
         const id = scopedId(uid, s.id);
         const prev = existingProjectsById.get(id);
-        batch.set(
-          doc(db, 'projects', id),
-          stripUndefined({ ...s, id, ownerId: uid, createdAt: prev?.createdAt || s.createdAt })
-        );
+        const docData: Shipment = { ...s, id, ownerId: uid, createdAt: prev?.createdAt || s.createdAt };
+        nextProjects.push(docData);
+        batch.set(doc(db, 'projects', id), stripUndefined({ ...docData }));
       });
       fresh.partners.forEach((p) => {
         const id = scopedId(uid, p.id);
@@ -308,16 +351,26 @@ export function useEximStore(onNotify?: (msg: string) => void) {
         })
       );
       await batch.commit();
+      setProjects((prev) => {
+        const byId = new Map(prev.map((p) => [p.id, p]));
+        nextProjects.forEach((p) => byId.set(p.id, p));
+        return Array.from(byId.values()).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+      });
+      setSyncError(null);
       onNotify?.('Data contoh berhasil dimuat ke akun Anda.');
+      return true;
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, 'batch-seed');
+      const msg = logFirestoreError(err, OperationType.WRITE, 'batch-seed');
+      setSyncError(msg);
+      onNotify?.(msg);
+      return false;
     }
   }, [ensureSignedIn, onNotify, cloudLoaded, projects, savedCalculations]);
 
   const upsertShipment = useCallback(
-    async (shipment: Shipment) => {
+    async (shipment: Shipment): Promise<string | null> => {
       const uid = await ensureSignedIn();
-      if (!uid) return;
+      if (!uid) return null;
       const today = getTodayIso();
       const existing = projects.find((p) => p.id === shipment.id);
       const id = existing ? existing.id : scopedId(uid, shipment.id || generateId('shp'));
@@ -334,59 +387,74 @@ export function useEximStore(onNotify?: (msg: string) => void) {
         projectCode,
         projectName,
         closedAt,
-        packages: Math.max(0, Math.round(shipment.packages || 0)),
-        freeTimeDays: Math.max(0, Math.round(shipment.freeTimeDays || 0)),
+        packages: Math.min(100000000, Math.max(0, Math.round(shipment.packages || 0))),
+        freeTimeDays: Math.min(3650, Math.max(0, Math.round(shipment.freeTimeDays || 0))),
         containerNo: shipment.containerNo.trim().toUpperCase(),
         createdAt: existing ? existing.createdAt || today : shipment.createdAt || today,
         updatedAt: today,
       };
       try {
         await setDoc(doc(db, 'projects', id), stripUndefined({ ...payload }));
+        setProjects((prev) => {
+          const rest = prev.filter((p) => p.id !== id);
+          return [payload, ...rest].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+        });
+        setSyncError(null);
+        return id;
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `projects/${id}`);
+        const msg = logFirestoreError(err, OperationType.WRITE, `projects/${id}`);
+        setSyncError(msg);
+        onNotify?.(msg);
+        return null;
       }
     },
-    [ensureSignedIn, projects]
+    [ensureSignedIn, projects, onNotify]
   );
 
   const deleteShipment = useCallback(
-    async (id: string) => {
+    async (id: string): Promise<boolean> => {
       const uid = await ensureSignedIn();
-      if (!uid) return;
-      if (!projects.some((p) => p.id === id)) return;
+      if (!uid) return false;
+      if (!projects.some((p) => p.id === id)) return false;
       try {
         await deleteDoc(doc(db, 'projects', id));
+        setProjects((prev) => prev.filter((p) => p.id !== id));
+        return true;
       } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, `projects/${id}`);
+        const msg = logFirestoreError(err, OperationType.DELETE, `projects/${id}`);
+        onNotify?.(msg);
+        return false;
       }
     },
-    [ensureSignedIn, projects]
+    [ensureSignedIn, projects, onNotify]
   );
 
   const toggleChecklistItem = useCallback(
-    async (shipmentId: string, itemId: string) => {
+    async (shipmentId: string, itemId: string): Promise<boolean> => {
       const uid = await ensureSignedIn();
-      if (!uid) return;
+      if (!uid) return false;
       const target = projects.find((s) => s.id === shipmentId);
-      if (!target) return;
+      if (!target) return false;
       const updatedChecklist = target.checklist.map((item) =>
         item.id === itemId ? { ...item, checked: !item.checked } : item
       );
+      const updatedProject: Shipment = {
+        ...target,
+        ownerId: uid,
+        checklist: updatedChecklist,
+        updatedAt: getTodayIso(),
+      };
       try {
-        await setDoc(
-          doc(db, 'projects', shipmentId),
-          stripUndefined({
-            ...target,
-            ownerId: uid,
-            checklist: updatedChecklist,
-            updatedAt: getTodayIso(),
-          })
-        );
+        await setDoc(doc(db, 'projects', shipmentId), stripUndefined({ ...updatedProject }));
+        setProjects((prev) => prev.map((p) => (p.id === shipmentId ? updatedProject : p)));
+        return true;
       } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `projects/${shipmentId}`);
+        const msg = logFirestoreError(err, OperationType.UPDATE, `projects/${shipmentId}`);
+        onNotify?.(msg);
+        return false;
       }
     },
-    [ensureSignedIn, projects]
+    [ensureSignedIn, projects, onNotify]
   );
 
   const addChecklistItem = useCallback(
@@ -395,112 +463,144 @@ export function useEximStore(onNotify?: (msg: string) => void) {
       label: string,
       required: boolean,
       category: 'WAJIB' | 'KEPABEANAN' | 'SKA_FTA' | 'LARTAS' | 'LOGISTIK' = 'WAJIB'
-    ) => {
+    ): Promise<boolean> => {
       const uid = await ensureSignedIn();
-      if (!uid) return;
+      if (!uid) return false;
       const target = projects.find((s) => s.id === shipmentId);
-      if (!target) return;
+      if (!target) return false;
+      if (target.checklist.length >= 100) {
+        onNotify?.('Batas maksimum 100 item checklist per project sudah tercapai.');
+        return false;
+      }
       const updatedChecklist = [
         ...target.checklist,
         { id: generateId('chk'), label, category, required, checked: false },
       ];
+      const updatedProject: Shipment = {
+        ...target,
+        ownerId: uid,
+        checklist: updatedChecklist,
+        updatedAt: getTodayIso(),
+      };
       try {
-        await setDoc(
-          doc(db, 'projects', shipmentId),
-          stripUndefined({
-            ...target,
-            ownerId: uid,
-            checklist: updatedChecklist,
-            updatedAt: getTodayIso(),
-          })
-        );
+        await setDoc(doc(db, 'projects', shipmentId), stripUndefined({ ...updatedProject }));
+        setProjects((prev) => prev.map((p) => (p.id === shipmentId ? updatedProject : p)));
+        return true;
       } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `projects/${shipmentId}`);
+        const msg = logFirestoreError(err, OperationType.UPDATE, `projects/${shipmentId}`);
+        onNotify?.(msg);
+        return false;
       }
     },
-    [ensureSignedIn, projects]
+    [ensureSignedIn, projects, onNotify]
   );
 
   const deleteChecklistItem = useCallback(
-    async (shipmentId: string, itemId: string) => {
+    async (shipmentId: string, itemId: string): Promise<boolean> => {
       const uid = await ensureSignedIn();
-      if (!uid) return;
+      if (!uid) return false;
       const target = projects.find((s) => s.id === shipmentId);
-      if (!target) return;
+      if (!target) return false;
       const updatedChecklist = target.checklist.filter((c) => c.id !== itemId);
+      const updatedProject: Shipment = {
+        ...target,
+        ownerId: uid,
+        checklist: updatedChecklist,
+        updatedAt: getTodayIso(),
+      };
       try {
-        await setDoc(
-          doc(db, 'projects', shipmentId),
-          stripUndefined({
-            ...target,
-            ownerId: uid,
-            checklist: updatedChecklist,
-            updatedAt: getTodayIso(),
-          })
-        );
+        await setDoc(doc(db, 'projects', shipmentId), stripUndefined({ ...updatedProject }));
+        setProjects((prev) => prev.map((p) => (p.id === shipmentId ? updatedProject : p)));
+        return true;
       } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `projects/${shipmentId}`);
+        const msg = logFirestoreError(err, OperationType.UPDATE, `projects/${shipmentId}`);
+        onNotify?.(msg);
+        return false;
       }
     },
-    [ensureSignedIn, projects]
+    [ensureSignedIn, projects, onNotify]
   );
 
   const upsertPartner = useCallback(
-    async (partner: Partner) => {
+    async (partner: Partner): Promise<boolean> => {
       const uid = await ensureSignedIn();
-      if (!uid) return;
+      if (!uid) return false;
       const existing = partners.find((p) => p.id === partner.id);
       const id = existing ? existing.id : scopedId(uid, partner.id || generateId('prt'));
+      const payload: Partner = { ...partner, id, ownerId: uid };
       try {
-        await setDoc(doc(db, 'partners', id), stripUndefined({ ...partner, id, ownerId: uid }));
+        await setDoc(doc(db, 'partners', id), stripUndefined({ ...payload }));
+        setPartners((prev) => {
+          const rest = prev.filter((p) => p.id !== id);
+          return [...rest, payload].sort((a, b) => a.name.localeCompare(b.name));
+        });
+        return true;
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `partners/${id}`);
+        const msg = logFirestoreError(err, OperationType.WRITE, `partners/${id}`);
+        onNotify?.(msg);
+        return false;
       }
     },
-    [ensureSignedIn, partners]
+    [ensureSignedIn, partners, onNotify]
   );
 
   const deletePartner = useCallback(
-    async (id: string) => {
+    async (id: string): Promise<boolean> => {
       const uid = await ensureSignedIn();
-      if (!uid) return;
-      if (!partners.some((p) => p.id === id)) return;
+      if (!uid) return false;
+      if (!partners.some((p) => p.id === id)) return false;
       try {
         await deleteDoc(doc(db, 'partners', id));
+        setPartners((prev) => prev.filter((p) => p.id !== id));
+        return true;
       } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, `partners/${id}`);
+        const msg = logFirestoreError(err, OperationType.DELETE, `partners/${id}`);
+        onNotify?.(msg);
+        return false;
       }
     },
-    [ensureSignedIn, partners]
+    [ensureSignedIn, partners, onNotify]
   );
 
   const upsertHsCode = useCallback(
-    async (entry: HsCodeEntry) => {
+    async (entry: HsCodeEntry): Promise<boolean> => {
       const uid = await ensureSignedIn();
-      if (!uid) return;
+      if (!uid) return false;
       const existing = hsCodes.find((h) => h.id === entry.id);
       const id = existing ? existing.id : scopedId(uid, entry.id || generateId('hs'));
+      const payload: HsCodeEntry = { ...entry, id, ownerId: uid };
       try {
-        await setDoc(doc(db, 'hsCodes', id), stripUndefined({ ...entry, id, ownerId: uid }));
+        await setDoc(doc(db, 'hsCodes', id), stripUndefined({ ...payload }));
+        setHsCodes((prev) => {
+          const rest = prev.filter((h) => h.id !== id);
+          return [...rest, payload].sort((a, b) => a.code.localeCompare(b.code));
+        });
+        return true;
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `hsCodes/${id}`);
+        const msg = logFirestoreError(err, OperationType.WRITE, `hsCodes/${id}`);
+        onNotify?.(msg);
+        return false;
       }
     },
-    [ensureSignedIn, hsCodes]
+    [ensureSignedIn, hsCodes, onNotify]
   );
 
   const deleteHsCode = useCallback(
-    async (id: string) => {
+    async (id: string): Promise<boolean> => {
       const uid = await ensureSignedIn();
-      if (!uid) return;
+      if (!uid) return false;
       if (!hsCodes.some((h) => h.id === id)) {
         onNotify?.('Data referensi contoh bawaan tidak dihapus. Tambahkan HS Code kustom Anda.');
-        return;
+        return false;
       }
       try {
         await deleteDoc(doc(db, 'hsCodes', id));
+        setHsCodes((prev) => prev.filter((h) => h.id !== id));
+        return true;
       } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, `hsCodes/${id}`);
+        const msg = logFirestoreError(err, OperationType.DELETE, `hsCodes/${id}`);
+        onNotify?.(msg);
+        return false;
       }
     },
     [ensureSignedIn, hsCodes, onNotify]
@@ -511,9 +611,9 @@ export function useEximStore(onNotify?: (msg: string) => void) {
       ndpbmRates?: Record<CurrencyCode, number>;
       company?: CompanyProfile;
       quotation?: QuotationDraft;
-    }) => {
+    }): Promise<boolean> => {
       const uid = await ensureSignedIn();
-      if (!uid) return;
+      if (!uid) return false;
       const nextQuotation = patch.quotation ?? quotation;
       const merged = stripUndefined({
         ownerId: uid,
@@ -526,11 +626,17 @@ export function useEximStore(onNotify?: (msg: string) => void) {
       });
       try {
         await setDoc(doc(db, 'workspaceSettings', uid), merged);
+        if (patch.ndpbmRates) setNdpbmRates(patch.ndpbmRates);
+        if (patch.company) setCompany(patch.company);
+        if (patch.quotation) setQuotation(patch.quotation);
+        return true;
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `workspaceSettings/${uid}`);
+        const msg = logFirestoreError(err, OperationType.WRITE, `workspaceSettings/${uid}`);
+        onNotify?.(msg);
+        return false;
       }
     },
-    [ensureSignedIn, ndpbmRates, company, quotation]
+    [ensureSignedIn, ndpbmRates, company, quotation, onNotify]
   );
 
   const updateNdpbmRates = useCallback(
@@ -555,51 +661,60 @@ export function useEximStore(onNotify?: (msg: string) => void) {
   );
 
   const addSavedCalculation = useCallback(
-    async (calc: SavedCalculation) => {
+    async (calc: SavedCalculation): Promise<boolean> => {
       const uid = await ensureSignedIn();
-      if (!uid) return;
+      if (!uid) return false;
       const existing = savedCalculations.find((c) => c.id === calc.id);
       const id = existing ? existing.id : scopedId(uid, calc.id || generateId('calc'));
       const today = getTodayIso();
+      const payload: SavedCalculation = {
+        ...calc,
+        id,
+        ownerId: uid,
+        createdAt: existing ? existing.createdAt || today : calc.createdAt || today,
+      };
       try {
-        await setDoc(
-          doc(db, 'calculations', id),
-          stripUndefined({
-            ...calc,
-            id,
-            ownerId: uid,
-            createdAt: existing ? existing.createdAt || today : calc.createdAt || today,
-          })
-        );
+        await setDoc(doc(db, 'calculations', id), stripUndefined({ ...payload }));
+        setSavedCalculations((prev) => {
+          const rest = prev.filter((c) => c.id !== id);
+          return [payload, ...rest].slice(0, 15);
+        });
+        return true;
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, `calculations/${id}`);
+        const msg = logFirestoreError(err, OperationType.WRITE, `calculations/${id}`);
+        onNotify?.(msg);
+        return false;
       }
     },
-    [ensureSignedIn, savedCalculations]
+    [ensureSignedIn, savedCalculations, onNotify]
   );
 
   const deleteSavedCalculation = useCallback(
-    async (id: string) => {
+    async (id: string): Promise<boolean> => {
       const uid = await ensureSignedIn();
-      if (!uid) return;
-      if (!savedCalculations.some((c) => c.id === id)) return;
+      if (!uid) return false;
+      if (!savedCalculations.some((c) => c.id === id)) return false;
       try {
         await deleteDoc(doc(db, 'calculations', id));
+        setSavedCalculations((prev) => prev.filter((c) => c.id !== id));
+        return true;
       } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, `calculations/${id}`);
+        const msg = logFirestoreError(err, OperationType.DELETE, `calculations/${id}`);
+        onNotify?.(msg);
+        return false;
       }
     },
-    [ensureSignedIn, savedCalculations]
+    [ensureSignedIn, savedCalculations, onNotify]
   );
 
   const importFullState = useCallback(
-    async (next: EximWorkspaceState) => {
+    async (next: EximWorkspaceState): Promise<boolean> => {
       const wasAlreadySignedIn = Boolean(auth.currentUser);
       const uid = await ensureSignedIn();
-      if (!uid) return;
+      if (!uid) return false;
       if (wasAlreadySignedIn && !cloudLoaded) {
         onNotify?.('Data akun masih dimuat. Silakan coba impor lagi sebentar lagi.');
-        return;
+        return false;
       }
       try {
         const batch = writeBatch(db);
@@ -623,8 +738,8 @@ export function useEximStore(onNotify?: (msg: string) => void) {
               projectName: s.projectName || s.commodity || s.importerName || 'Project',
               targetClosingDate: s.targetClosingDate ?? '',
               closedAt: s.closedAt ?? '',
-              packages: Math.max(0, Math.round(s.packages || 0)),
-              freeTimeDays: Math.max(0, Math.round(s.freeTimeDays || 0)),
+              packages: Math.min(100000000, Math.max(0, Math.round(s.packages || 0))),
+              freeTimeDays: Math.min(3650, Math.max(0, Math.round(s.freeTimeDays || 0))),
               createdAt: existingScoped?.createdAt || s.createdAt || today,
               updatedAt: s.updatedAt || today,
             })
@@ -654,8 +769,13 @@ export function useEximStore(onNotify?: (msg: string) => void) {
           })
         );
         await batch.commit();
+        setSyncError(null);
+        return true;
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, 'batch-import');
+        const msg = logFirestoreError(err, OperationType.WRITE, 'batch-import');
+        setSyncError(msg);
+        onNotify?.(msg);
+        return false;
       }
     },
     [ensureSignedIn, seedState, cloudLoaded, onNotify, projects, partners, hsCodes]
@@ -686,6 +806,7 @@ export function useEximStore(onNotify?: (msg: string) => void) {
     state,
     authUi,
     cloudLoaded,
+    syncError,
     isEmptyAccount: !!user && cloudLoaded && projects.length === 0,
     signInWithGoogle,
     signOutUser,

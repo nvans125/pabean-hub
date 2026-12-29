@@ -18,7 +18,7 @@ import { generateId, getTodayIso } from '../lib/format';
 interface ShipmentFormModalProps {
   initial?: Shipment | null;
   defaultPic: string;
-  onSave: (shipment: Shipment) => void;
+  onSave: (shipment: Shipment) => Promise<boolean | void> | boolean | void;
   onClose: () => void;
 }
 
@@ -33,6 +33,8 @@ export function ShipmentFormModal({
   onClose,
 }: ShipmentFormModalProps) {
   const today = getTodayIso();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [direction, setDirection] = useState<ShipmentDirection>(initial?.direction ?? 'import');
   const [docType, setDocType] = useState<DocType>(initial?.docType ?? 'PIB 2.0');
   const [projectName, setProjectName] = useState(initial?.projectName ?? '');
@@ -82,9 +84,15 @@ export function ShipmentFormModal({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!importerName.trim() || !commodity.trim()) return;
+    if (isSubmitting) return;
+    if (!importerName.trim() || !commodity.trim()) {
+      setSaveError('Importir/Eksportir dan Uraian Komoditas wajib diisi.');
+      return;
+    }
+    setSaveError(null);
+    setIsSubmitting(true);
     const shipment: Shipment = {
       id: initial?.id ?? generateId('shp'),
       projectCode: projectCode.trim(),
@@ -110,7 +118,7 @@ export function ShipmentFormModal({
       incoterm,
       commodity: commodity.trim(),
       hsCode: hsCode.trim(),
-      packages: Math.max(0, Math.round(initial?.packages ?? 0)),
+      packages: Math.min(100000000, Math.max(0, Math.round(initial?.packages ?? 0))),
       grossWeightKg: initial?.grossWeightKg ?? 0,
       cbm: initial?.cbm ?? 0,
       currency,
@@ -120,7 +128,7 @@ export function ShipmentFormModal({
       billingPaid,
       eta,
       dischargeDate,
-      freeTimeDays: Math.max(0, Math.round(Number(freeTimeDays) || 0)),
+      freeTimeDays: Math.min(3650, Math.max(0, Math.round(Number(freeTimeDays) || 0))),
       sppbNpeDate,
       lane,
       status,
@@ -130,7 +138,16 @@ export function ShipmentFormModal({
       createdAt: initial?.createdAt ?? today,
       updatedAt: today,
     };
-    onSave(shipment);
+    try {
+      const ok = await onSave(shipment);
+      if (ok === false) {
+        setSaveError('Gagal menyimpan data. Pastikan Anda sudah masuk akun Google dan coba lagi.');
+      }
+    } catch {
+      setSaveError('Terjadi kesalahan saat menyimpan data. Silakan coba lagi.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -146,6 +163,11 @@ export function ShipmentFormModal({
         </div>
 
         <div className="modal-body stack-md">
+          {saveError && (
+            <div className="notice notice-red" role="alert">
+              <span className="text-xs">{saveError}</span>
+            </div>
+          )}
           <div className="form-grid-3">
             <div className="field" style={{ gridColumn: 'span 2' }}>
               <label className="field-label" htmlFor="shp-project-name">Nama Project</label>
@@ -543,11 +565,16 @@ export function ShipmentFormModal({
         </div>
 
         <div className="modal-footer">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={isSubmitting}>
             Batal
           </button>
-          <button id="btn-save-shipment" type="submit" className="btn btn-primary">
-            {initial ? 'Simpan Perubahan' : 'Simpan Shipment'}
+          <button
+            id="btn-save-shipment"
+            type="submit"
+            className="btn btn-primary"
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? 'Menyimpan...' : initial ? 'Simpan Perubahan' : 'Simpan Shipment'}
           </button>
         </div>
       </form>

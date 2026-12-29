@@ -5,12 +5,12 @@ rules_version = '2';
 //     -> Export-import project/shipment tracked through PIB/PEB processing and closing, with inline checklist array.
 //     -> Required: id (string), ownerId (string, immutable, == auth.uid), projectName (string, 1..200),
 //                  importerName (string, 1..200), status (enum), lane (enum), direction (enum),
-//                  docType (enum), checklist (list, <= 100 items).
+//                  docType (enum), checklist (list, <= 100 items), createdAt (ISO date, immutable).
 //     -> Optional: projectCode, targetClosingDate, closedAt, noAju, nopen, nopenDate, blAwb, blDate,
 //                  containerNo, containerSize, mode, vesselFlight, counterpartyName, country, pol, pod,
 //                  incoterm, commodity, hsCode, packages, grossWeightKg, cbm, currency, cifValue,
 //                  estimatedDutyIdr, billingCode, billingPaid, eta, dischargeDate, freeTimeDays,
-//                  sppbNpeDate, pic, notes, createdAt (immutable), updatedAt.
+//                  sppbNpeDate, pic, notes, updatedAt.
 //   Collection partners (ID: {partnerId} matching data.id)
 //     -> Importer, supplier, forwarder, or PPJK agent contact record.
 //     -> Required: id, ownerId (immutable), type (enum), name (1..200).
@@ -22,8 +22,9 @@ rules_version = '2';
 //                  requiredDocs (list<=30), notes, isCustom.
 //   Collection calculations (ID: {calcId} matching data.id)
 //     -> Saved duty & landed cost estimate snapshot.
-//     -> Required: id, ownerId (immutable), title (1..200), currency (enum), totalBillingIdr, totalLandedCostIdr.
-//     -> Optional: createdAt (immutable), ndpbm, cifForeign, ftaApplied, savingsIdr.
+//     -> Required: id, ownerId (immutable), title (1..200), currency (enum), totalBillingIdr, totalLandedCostIdr,
+//                  createdAt (ISO date, immutable).
+//     -> Optional: ndpbm, cifForeign, ftaApplied, savingsIdr.
 //   Collection workspaceSettings (ID: {settingId} == owner auth.uid)
 //     -> Per-user NDPBM default rates, company letterhead profile, and quotation draft.
 //     -> Required: ownerId (immutable, == settingId).
@@ -47,7 +48,7 @@ rules_version = '2';
 //     -> create: authenticated user setting ownerId == request.auth.uid and id == calcId, valid schema
 //     -> update: owning user, ownerId/id/createdAt immutable, valid schema
 //   /workspaceSettings/{settingId}
-//     -> get/list/delete: owning authenticated user (request.auth.uid == settingId)
+//     -> get/delete: owning authenticated user (request.auth.uid == settingId); list: denied
 //     -> create: owning user setting ownerId == settingId, valid schema
 //     -> update: owning user (resource.data.ownerId == settingId), ownerId immutable, valid schema
 //   All other paths: denied.
@@ -60,6 +61,10 @@ service cloud.firestore {
 
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isListOwner() {
+      return isAuthenticated() && resource.data.ownerId == request.auth.uid;
     }
 
     function isDocOwner() {
@@ -306,7 +311,8 @@ service cloud.firestore {
     }
 
     match /projects/{projectId} {
-      allow get, list: if isDocOwner();
+      allow get: if isDocOwner();
+      allow list: if isListOwner();
       allow create: if isAuthenticated()
         && isValidProject(request.resource.data)
         && request.resource.data.get('ownerId', '') == request.auth.uid
@@ -318,7 +324,8 @@ service cloud.firestore {
     }
 
     match /partners/{partnerId} {
-      allow get, list: if isDocOwner();
+      allow get: if isDocOwner();
+      allow list: if isListOwner();
       allow create: if isAuthenticated()
         && isValidPartner(request.resource.data)
         && request.resource.data.get('ownerId', '') == request.auth.uid
@@ -330,7 +337,8 @@ service cloud.firestore {
     }
 
     match /hsCodes/{hsId} {
-      allow get, list: if isDocOwner();
+      allow get: if isDocOwner();
+      allow list: if isListOwner();
       allow create: if isAuthenticated()
         && isValidHsCode(request.resource.data)
         && request.resource.data.get('ownerId', '') == request.auth.uid
@@ -342,7 +350,8 @@ service cloud.firestore {
     }
 
     match /calculations/{calcId} {
-      allow get, list: if isDocOwner();
+      allow get: if isDocOwner();
+      allow list: if isListOwner();
       allow create: if isAuthenticated()
         && isValidCalculation(request.resource.data)
         && request.resource.data.get('ownerId', '') == request.auth.uid
