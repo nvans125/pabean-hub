@@ -1,27 +1,31 @@
 import { useRef, useState } from 'react';
-import { Download, RotateCcw, Save, Upload } from 'lucide-react';
+import { Download, ExternalLink, RefreshCw, RotateCcw, Upload } from 'lucide-react';
 import type { CurrencyCode, EximWorkspaceState } from '../types/exim';
-import { buildShipmentsCsv, downloadTextFile, getTodayIso } from '../lib/format';
+import type { KursMetaState } from './RatesView';
+import { buildShipmentsCsv, downloadTextFile, formatNumber, getTodayIso } from '../lib/format';
 
 interface SettingsViewProps {
   state: EximWorkspaceState;
-  onUpdateNdpbm: (rates: Record<CurrencyCode, number>) => Promise<boolean>;
+  kursMeta: KursMetaState;
+  onRefreshKurs: () => void;
+  onOpenRates: () => void;
   onImportState: (next: EximWorkspaceState) => Promise<boolean>;
   onResetSeed: () => Promise<boolean>;
   onNotify: (msg: string) => void;
 }
 
 const FX_KEYS: CurrencyCode[] = ['USD', 'EUR', 'CNY', 'JPY', 'SGD', 'KRW'];
+const KEMENKEU_KURS_URL = 'https://fiskal.kemenkeu.go.id/informasi-publik/kurs-pajak';
 
 export function SettingsView({
   state,
-  onUpdateNdpbm,
+  kursMeta,
+  onRefreshKurs,
+  onOpenRates,
   onImportState,
   onResetSeed,
   onNotify,
 }: SettingsViewProps) {
-  const [rates, setRates] = useState<Record<CurrencyCode, number>>(state.ndpbmRates);
-  const [isSavingRates, setIsSavingRates] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -56,24 +60,12 @@ export function SettingsView({
       }
       const ok = await onImportState(parsed);
       if (!ok) return;
-      if (parsed.ndpbmRates) setRates(parsed.ndpbmRates);
-      onNotify('Backup JSON berhasil dipulihkan.');
+      onNotify('Backup JSON berhasil dipulihkan. Kurs Pajak tetap mengikuti data otomatis Kemenkeu.');
     } catch {
       onNotify('Gagal membaca file backup JSON.');
     } finally {
       setIsImporting(false);
       if (fileRef.current) fileRef.current.value = '';
-    }
-  };
-
-  const handleSaveRates = async () => {
-    if (isSavingRates) return;
-    setIsSavingRates(true);
-    try {
-      const ok = await onUpdateNdpbm(rates);
-      if (ok) onNotify('Kurs NDPBM default diperbarui.');
-    } finally {
-      setIsSavingRates(false);
     }
   };
 
@@ -83,48 +75,100 @@ export function SettingsView({
         <div>
           <h1 className="page-title">Data &amp; Pengaturan</h1>
           <p className="page-subtitle">
-            Perbarui kurs pajak (NDPBM) mingguan serta ekspor/impor backup data workspace.
+            Status sinkronisasi otomatis Kurs Pajak Kemenkeu serta ekspor/impor backup data workspace.
           </p>
         </div>
       </div>
 
       <div className="grid-2">
-        {/* NDPBM Rates */}
+        {/* Auto-synced Kurs Pajak (read-only) */}
         <section className="surface surface-pad stack-md">
-          <div>
-            <h2 className="surface-title">Kurs Pajak (NDPBM) Default</h2>
-            <p className="text-xs text-muted" style={{ marginTop: 2 }}>
-              Digunakan sebagai nilai awal di Kalkulator Bea Masuk dan tampil di sidebar.
-            </p>
+          <div className="row-between" style={{ alignItems: 'flex-start', gap: 12 }}>
+            <div>
+              <h2 className="surface-title">Kurs Pajak (NDPBM) Otomatis</h2>
+              <p className="text-xs text-muted" style={{ marginTop: 2 }}>
+                Diperbarui otomatis dari Kemenkeu tanpa pengisian manual.
+              </p>
+            </div>
+            <span className="badge badge-green">Auto-Sync</span>
           </div>
+
+          <div className="notice notice-teal">
+            <div className="text-xs stack-xs" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <span>
+                <strong>{kursMeta.kmkNumber || 'Menunggu sinkronisasi Kemenkeu'}</strong>
+                {kursMeta.effectivePeriod ? ` • ${kursMeta.effectivePeriod}` : ''}
+              </span>
+              <span className="text-muted">
+                Sumber:{' '}
+                <a
+                  href={KEMENKEU_KURS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: 'var(--teal-700)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                >
+                  fiskal.kemenkeu.go.id/informasi-publik/kurs-pajak
+                  <ExternalLink size={11} aria-hidden="true" />
+                </a>
+              </span>
+              <span className="text-muted">
+                Sinkron terakhir:{' '}
+                <span className="mono">
+                  {kursMeta.fetchedAt ? new Date(kursMeta.fetchedAt).toLocaleString('id-ID') : '—'}
+                </span>
+                {' '}(auto-cek tiap 30 menit &amp; saat tab aktif)
+              </span>
+            </div>
+          </div>
+
+          {kursMeta.error && (
+            <div className="notice notice-amber" role="alert">
+              <span className="text-xs">
+                Sinkronisasi live tertunda: {kursMeta.error}. Menampilkan kurs tersimpan terakhir.
+              </span>
+            </div>
+          )}
+
           <div className="form-grid-2">
             {FX_KEYS.map((cur) => (
-              <div key={cur} className="field">
-                <label className="field-label" htmlFor={`rate-${cur}`}>1 {cur} → IDR</label>
-                <input
-                  id={`rate-${cur}`}
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  className="input mono"
-                  value={rates[cur]}
-                  onChange={(e) =>
-                    setRates((prev) => ({ ...prev, [cur]: Number(e.target.value) || 0 }))
-                  }
-                />
+              <div
+                key={cur}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  padding: '8px 12px',
+                  borderRadius: 8,
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg-subtle, #f8fafc)',
+                }}
+              >
+                <span className="text-xs font-medium text-muted">1 {cur}</span>
+                <span className="mono text-sm font-medium">
+                  Rp {formatNumber(state.ndpbmRates[cur], state.ndpbmRates[cur] < 200 ? 4 : 2)}
+                </span>
               </div>
             ))}
           </div>
-          <button
-            type="button"
-            className="btn btn-primary"
-            style={{ alignSelf: 'flex-start' }}
-            disabled={isSavingRates}
-            onClick={handleSaveRates}
-          >
-            <Save size={15} />
-            {isSavingRates ? 'Menyimpan...' : 'Simpan Kurs NDPBM'}
-          </button>
+
+          <div className="row-gap">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={kursMeta.loading}
+              onClick={onRefreshKurs}
+            >
+              <RefreshCw size={15} aria-hidden="true" />
+              {kursMeta.loading ? 'Menyinkronkan...' : 'Sinkronkan Sekarang'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={onOpenRates}
+            >
+              Lihat Tabel Lengkap
+            </button>
+          </div>
         </section>
 
         {/* Backup & Storage */}

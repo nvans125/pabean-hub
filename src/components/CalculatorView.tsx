@@ -54,7 +54,7 @@ export function CalculatorView({
   );
   const [incoterm, setIncoterm] = useState<Incoterm>('FOB');
   const [currency, setCurrency] = useState<CurrencyCode>('USD');
-  const [ndpbm, setNdpbm] = useState<number>(ndpbmRates.USD);
+  const ndpbm = ndpbmRates[currency];
   const [inlandOrigin, setInlandOrigin] = useState<number>(0);
   const [freight, setFreight] = useState<number>(1850);
   const [insurance, setInsurance] = useState<number>(0);
@@ -146,7 +146,6 @@ export function CalculatorView({
 
   const handleCurrencyChange = (next: CurrencyCode) => {
     setCurrency(next);
-    setNdpbm(ndpbmRates[next]);
   };
 
   const updateItem = (id: string, patch: Partial<CalcItemRow>) => {
@@ -299,15 +298,15 @@ export function CalculatorView({
                 </select>
               </div>
               <div className="field">
-                <label className="field-label" htmlFor="calc-ndpbm">Kurs NDPBM (IDR)</label>
+                <label className="field-label" htmlFor="calc-ndpbm">Kurs NDPBM Otomatis (IDR)</label>
                 <input
                   id="calc-ndpbm"
-                  type="number"
-                  min="1"
-                  step="0.1"
+                  type="text"
                   className="input mono"
                   value={ndpbm}
-                  onChange={(e) => setNdpbm(Number(e.target.value) || 0)}
+                  readOnly
+                  title="Diambil otomatis dari Kurs Pajak Kemenkeu"
+                  style={{ background: 'var(--bg-subtle, #f8fafc)', color: 'var(--text-secondary)' }}
                 />
               </div>
               <div className="field">

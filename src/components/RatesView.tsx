@@ -46,7 +46,16 @@ export function RatesView({ ndpbmRates, kursMeta, onRefreshKurs }: RatesViewProp
         <div>
           <h1 className="page-title">Kurs Pajak (NDPBM) Kemenkeu</h1>
           <p className="page-subtitle">
-            Otomatis sinkron dari situs resmi <code>fiskal.kemenkeu.go.id/informasi-publik/kurs-pajak</code>.
+            Otomatis sinkron dari situs resmi{' '}
+            <a
+              href="https://fiskal.kemenkeu.go.id/informasi-publik/kurs-pajak"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ color: 'var(--teal-700)', textDecoration: 'underline' }}
+            >
+              <code>fiskal.kemenkeu.go.id/informasi-publik/kurs-pajak</code>
+            </a>
+            . Auto-cek tiap 30 menit dan saat tab dibuka kembali.
           </p>
         </div>
         <button

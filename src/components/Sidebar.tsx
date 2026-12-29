@@ -196,7 +196,7 @@ export function Sidebar({
           <div className="sidebar-footer-row">
             <span>Kurs Pajak USD</span>
             <span className="mono" style={{ color: '#2dd4bf' }}>
-              Rp {formatNumber(ndpbmRates.USD)}
+              Rp {formatNumber(ndpbmRates.USD, ndpbmRates.USD % 1 === 0 ? 0 : 2)}
             </span>
           </div>
           {kmkNumber && (

@@ -8,7 +8,7 @@ const DIST_DIR = path.join(__dirname, 'dist');
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
 const KURS_URL = 'https://fiskal.kemenkeu.go.id/informasi-publik/kurs-pajak';
-const KURS_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const KURS_CACHE_TTL_MS = 60 * 60 * 1000;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -159,7 +159,7 @@ async function fetchLiveKursPajak(force = false) {
       ok: false,
       source: 'Fallback Lokal',
       kmkNumber: 'Offline / Gagal Terhubung',
-      effectivePeriod: 'Gunakan pembaruan ulang atau input manual',
+      effectivePeriod: 'Klik Sinkronkan untuk mencoba ulang',
       fetchedAt: new Date().toISOString(),
       error: err instanceof Error ? err.message : 'Gagal mengambil Kurs Pajak Kemenkeu',
       rates: {

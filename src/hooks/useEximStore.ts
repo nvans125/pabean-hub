@@ -431,12 +431,16 @@ export function useEximStore(onNotify?: (msg: string) => void) {
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    let lastFetchTs = 0;
+
+    const syncKurs = async () => {
+      if (cancelled) return;
       try {
         const res = await fetch('/api/kurs-pajak');
         if (!res.ok || cancelled) return;
         const data = await res.json();
         if (cancelled) return;
+        lastFetchTs = Date.now();
         if (data?.rates) {
           setLiveKursRates(data.rates);
         }
@@ -450,13 +454,51 @@ export function useEximStore(onNotify?: (msg: string) => void) {
           allRates: Array.isArray(data?.allRates) ? data.allRates : [],
         });
       } catch {
-        // Silent fallback on initial background sync
+        // Silent fallback on background sync
       }
-    })();
+    };
+
+    void syncKurs();
+    const intervalId = window.setInterval(() => {
+      void syncKurs();
+    }, 30 * 60 * 1000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastFetchTs > 5 * 60 * 1000) {
+        void syncKurs();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
     return () => {
       cancelled = true;
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
+
+  // Keep Firestore workspaceSettings fallback rates synced with live Kemenkeu rates
+  useEffect(() => {
+    if (!user || !cloudLoaded || !liveKursRates || kursMeta.error) return;
+    const keys: CurrencyCode[] = ['USD', 'EUR', 'CNY', 'JPY', 'SGD', 'KRW', 'IDR'];
+    const differs = keys.some((k) => Math.abs((ndpbmRates[k] ?? 0) - (liveKursRates[k] ?? 0)) > 0.0001);
+    if (!differs) return;
+    const sanitized: Record<CurrencyCode, number> = {
+      USD: clampNum(liveKursRates.USD, 0, 10000000),
+      EUR: clampNum(liveKursRates.EUR, 0, 10000000),
+      CNY: clampNum(liveKursRates.CNY, 0, 10000000),
+      JPY: clampNum(liveKursRates.JPY, 0, 10000000),
+      SGD: clampNum(liveKursRates.SGD, 0, 10000000),
+      KRW: clampNum(liveKursRates.KRW, 0, 10000000),
+      IDR: clampNum(liveKursRates.IDR ?? 1, 0, 10000000),
+    };
+    void setDoc(
+      doc(db, 'workspaceSettings', user.uid),
+      stripUndefined({ ownerId: user.uid, ndpbmRates: sanitized })
+    ).catch(() => {
+      // Non-blocking background persistence; UI already shows live rates.
+    });
+  }, [user, cloudLoaded, liveKursRates, kursMeta.error, ndpbmRates]);
 
   // Redirect 127.0.0.1 to localhost per Firebase Auth redirect guard
   useEffect(() => {
@@ -1041,7 +1083,7 @@ export function useEximStore(onNotify?: (msg: string) => void) {
           nextHsCodes.push(docData);
           ops.push({ col: 'hsCodes', id, data: stripUndefined({ ...docData }) });
         });
-        const rawRates = next.ndpbmRates ?? ndpbmRates;
+        const rawRates = liveKursRates ?? next.ndpbmRates ?? ndpbmRates;
         const nextRates: Record<CurrencyCode, number> = {
           USD: clampNum(rawRates.USD, 0, 10000000),
           EUR: clampNum(rawRates.EUR, 0, 10000000),
@@ -1081,7 +1123,7 @@ export function useEximStore(onNotify?: (msg: string) => void) {
             return Array.from(byId.values()).sort((a, b) => a.code.localeCompare(b.code));
           });
         }
-        if (next.ndpbmRates) {
+        if (!liveKursRates && next.ndpbmRates) {
           setNdpbmRates(nextRates);
         }
         setSyncError(null);
@@ -1093,7 +1135,7 @@ export function useEximStore(onNotify?: (msg: string) => void) {
         return false;
       }
     },
-    [ensureSignedIn, cloudLoaded, onNotify, projects, hsCodes, ndpbmRates]
+    [ensureSignedIn, cloudLoaded, onNotify, projects, hsCodes, ndpbmRates, liveKursRates]
   );
 
   const effectiveRates = liveKursRates ?? ndpbmRates;

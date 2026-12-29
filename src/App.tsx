@@ -278,7 +278,7 @@ export default function App() {
 
           {activeTab === 'calculator' && (
             <CalculatorView
-              key={`${calcSeedKey}-${state.ndpbmRates.USD}`}
+              key={calcSeedKey}
               ndpbmRates={state.ndpbmRates}
               savedCalculations={state.savedCalculations}
               initialHsCode={pendingHsCode}
@@ -306,7 +306,9 @@ export default function App() {
           {activeTab === 'settings' && (
             <SettingsView
               state={state}
-              onUpdateNdpbm={store.updateNdpbmRates}
+              kursMeta={kursMeta}
+              onRefreshKurs={() => store.refreshKursPajak(true)}
+              onOpenRates={() => setActiveTab('rates')}
               onImportState={store.importFullState}
               onResetSeed={store.resetToSeed}
               onNotify={notify}
