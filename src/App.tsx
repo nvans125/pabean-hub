@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { LogIn, Menu, Search } from 'lucide-react';
+import { Menu, Moon, Search, Sun } from 'lucide-react';
 import type { HsCodeEntry, NavTab, Shipment } from './types/exim';
 import { type CompanyCode, canCloseShipment } from './lib/companyRules';
 import { buildReminders } from './lib/reminders';
 import { useEximStore } from './hooks/useEximStore';
 import { getTodayIso } from './lib/format';
+import { LoginPage } from './components/LoginPage';
 import { Sidebar } from './components/Sidebar';
 import { CommandPalette } from './components/CommandPalette';
 import { ToastRegion, type ToastMessage } from './components/Toast';
@@ -59,6 +60,26 @@ export default function App() {
   const [editingShipment, setEditingShipment] = useState<Shipment | null>(null);
   const [pendingHsCode, setPendingHsCode] = useState<HsCodeEntry | null>(null);
   const [calcSeedKey, setCalcSeedKey] = useState(0);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      return localStorage.getItem('pabean-theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('pabean-theme', theme);
+    } catch {
+      // Ignore storage failures in restricted contexts
+    }
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -113,6 +134,46 @@ export default function App() {
     notify(`Tarif HS ${hs.code} dimuat ke kalkulator.`);
   };
 
+  if (!authUi.authReady) {
+    return (
+      <>
+        <div className="auth-loading-shell" role="status" aria-live="polite">
+          <div className="auth-loading-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none">
+              <path
+                d="M4 17l8 4 8-4M4 12l8 4 8-4M12 3L4 7l8 4 8-4-8-4z"
+                stroke="#2dd4bf"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+          <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+            Menyiapkan Pabean Hub...
+          </div>
+        </div>
+        <ToastRegion toasts={toasts} />
+      </>
+    );
+  }
+
+  if (!authUi.user) {
+    return (
+      <>
+        <LoginPage
+          authUi={authUi}
+          ndpbmRates={state.ndpbmRates}
+          kursMeta={kursMeta}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onSignIn={store.signInWithGoogle}
+        />
+        <ToastRegion toasts={toasts} />
+      </>
+    );
+  }
+
   return (
     <div className="app-shell">
       <Sidebar
@@ -149,6 +210,17 @@ export default function App() {
 
           <div className="topbar-right">
             <button
+              id="btn-theme-toggle"
+              type="button"
+              className="theme-toggle-btn"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Ganti ke Light Mode' : 'Ganti ke Night Mode'}
+              title={theme === 'dark' ? 'Ganti ke Light Mode' : 'Ganti ke Night Mode'}
+            >
+              {theme === 'dark' ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
+              <span className="theme-toggle-label">{theme === 'dark' ? 'Light' : 'Night'}</span>
+            </button>
+            <button
               id="btn-quick-search"
               type="button"
               className="search-trigger"
@@ -178,37 +250,6 @@ export default function App() {
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => window.location.reload()}>
                 Muat Ulang
               </button>
-            </div>
-          )}
-          {authUi.authReady && !authUi.user && (
-            <div
-              className="notice notice-teal no-print"
-              style={{
-                marginBottom: 18,
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-              }}
-            >
-              <span className="text-xs">
-                Langsung pakai pratinjau data 3 perusahaan (AA, AMA, SIM) &amp; Kurs Pajak live tanpa login. Masuk Google hanya saat ingin menyimpan project pribadi ke cloud secara aman.
-              </span>
-              <div className="row-gap">
-                {authUi.needsBrowserFallback && (
-                  <a
-                    href={authUi.standaloneUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn-secondary btn-sm"
-                  >
-                    Open in Browser to Sign In
-                  </a>
-                )}
-                <button type="button" className="btn btn-teal btn-sm" onClick={store.signInWithGoogle}>
-                  <LogIn size={13} />
-                  Simpan ke Akun Google
-                </button>
-              </div>
             </div>
           )}
 

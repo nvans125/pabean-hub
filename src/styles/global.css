@@ -10,6 +10,7 @@ html {
   -moz-osx-font-smoothing: grayscale;
   color: var(--text-primary);
   background-color: var(--bg-canvas);
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 body {
@@ -19,6 +20,7 @@ body {
   line-height: 1.5;
   color: var(--text-primary);
   background-color: var(--bg-canvas);
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -239,7 +241,7 @@ code,
   position: sticky;
   top: 0;
   height: var(--topbar-height);
-  background-color: rgba(255, 255, 255, 0.92);
+  background-color: var(--topbar-bg);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
@@ -248,6 +250,7 @@ code,
   gap: 16px;
   padding: 0 28px;
   z-index: 25;
+  transition: background-color 180ms ease, border-color 180ms ease;
 }
 
 .topbar-left {

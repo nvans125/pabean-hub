@@ -79,7 +79,7 @@ export function CommandPalette({
         <div className="cmd-list">
           {matchedShipments.length > 0 && (
             <div style={{ marginBottom: 8 }}>
-              <div className="nav-group-label" style={{ paddingTop: 6, color: '#64768c' }}>
+              <div className="nav-group-label" style={{ paddingTop: 6, color: 'var(--text-muted)' }}>
                 Shipment PIB / PEB
               </div>
               {matchedShipments.map((s) => (
@@ -106,7 +106,7 @@ export function CommandPalette({
 
           {matchedHs.length > 0 && (
             <div>
-              <div className="nav-group-label" style={{ paddingTop: 6, color: '#64768c' }}>
+              <div className="nav-group-label" style={{ paddingTop: 6, color: 'var(--text-muted)' }}>
                 HS Code (Klik untuk Hitung Pajak)
               </div>
               {matchedHs.map((h) => (
