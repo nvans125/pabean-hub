@@ -1,0 +1,374 @@
+rules_version = '2';
+
+// Assumed Data Model:
+//   Collection projects (ID: {projectId} matching data.id)
+//     -> Export-import project/shipment tracked through PIB/PEB processing and closing, with inline checklist array.
+//     -> Required: id (string), ownerId (string, immutable, == auth.uid), projectName (string, 1..200),
+//                  importerName (string, 1..200), status (enum), lane (enum), direction (enum),
+//                  docType (enum), checklist (list, <= 100 items).
+//     -> Optional: projectCode, targetClosingDate, closedAt, noAju, nopen, nopenDate, blAwb, blDate,
+//                  containerNo, containerSize, mode, vesselFlight, counterpartyName, country, pol, pod,
+//                  incoterm, commodity, hsCode, packages, grossWeightKg, cbm, currency, cifValue,
+//                  estimatedDutyIdr, billingCode, billingPaid, eta, dischargeDate, freeTimeDays,
+//                  sppbNpeDate, pic, notes, createdAt (immutable), updatedAt.
+//   Collection partners (ID: {partnerId} matching data.id)
+//     -> Importer, supplier, forwarder, or PPJK agent contact record.
+//     -> Required: id, ownerId (immutable), type (enum), name (1..200).
+//     -> Optional: pic, phone, email, country, city, npwp, nib, apiType (enum), statusTag (enum), address, notes.
+//   Collection hsCodes (ID: {hsId} matching data.id)
+//     -> User-owned BTKI HS Code reference entry.
+//     -> Required: id, ownerId (immutable), code (1..30), description (1..300), bmMfn (number), bmFta (number).
+//     -> Optional: category, ftaScheme, bmt, ppn, pph22Api, pph22NonApi, isLartas, lartasAgencies (list<=30),
+//                  requiredDocs (list<=30), notes, isCustom.
+//   Collection calculations (ID: {calcId} matching data.id)
+//     -> Saved duty & landed cost estimate snapshot.
+//     -> Required: id, ownerId (immutable), title (1..200), currency (enum), totalBillingIdr, totalLandedCostIdr.
+//     -> Optional: createdAt (immutable), ndpbm, cifForeign, ftaApplied, savingsIdr.
+//   Collection workspaceSettings (ID: {settingId} == owner auth.uid)
+//     -> Per-user NDPBM default rates, company letterhead profile, and quotation draft.
+//     -> Required: ownerId (immutable, == settingId).
+//     -> Optional: ndpbmRates (map), company (map), quotation (map with items list <= 100).
+//
+// Access Matrix:
+//   /projects/{projectId}
+//     -> get/list/delete: owning authenticated user (resource.data.ownerId == request.auth.uid)
+//     -> create: authenticated user setting ownerId == request.auth.uid and id == projectId, valid schema
+//     -> update: owning user, ownerId/id/createdAt immutable, valid schema
+//   /partners/{partnerId}
+//     -> get/list/delete: owning authenticated user (resource.data.ownerId == request.auth.uid)
+//     -> create: authenticated user setting ownerId == request.auth.uid and id == partnerId, valid schema
+//     -> update: owning user, ownerId/id immutable, valid schema
+//   /hsCodes/{hsId}
+//     -> get/list/delete: owning authenticated user (resource.data.ownerId == request.auth.uid)
+//     -> create: authenticated user setting ownerId == request.auth.uid and id == hsId, valid schema
+//     -> update: owning user, ownerId/id immutable, valid schema
+//   /calculations/{calcId}
+//     -> get/list/delete: owning authenticated user (resource.data.ownerId == request.auth.uid)
+//     -> create: authenticated user setting ownerId == request.auth.uid and id == calcId, valid schema
+//     -> update: owning user, ownerId/id/createdAt immutable, valid schema
+//   /workspaceSettings/{settingId}
+//     -> get/list/delete: owning authenticated user (request.auth.uid == settingId)
+//     -> create: owning user setting ownerId == settingId, valid schema
+//     -> update: owning user (resource.data.ownerId == settingId), ownerId immutable, valid schema
+//   All other paths: denied.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && resource != null && resource.data.get('ownerId', '') == request.auth.uid;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function validIsoDate(val) {
+      return val is string && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function optIsoDate(data, key) {
+      return !(key in data) || (data[key] is string && data[key].matches('^$|^\\d{4}-\\d{2}-\\d{2}$'));
+    }
+
+    function optStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function optNum(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function optInt(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is int && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function optBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    function optList(data, key, maxLen) {
+      return !(key in data) || (data[key] is list && data[key].size() <= maxLen);
+    }
+
+    function optStrEnum(data, key, allowed) {
+      return !(key in data) || (data[key] is string && data[key] in allowed);
+    }
+
+    function isValidCurrency(val) {
+      return val is string && val in ['USD', 'EUR', 'CNY', 'JPY', 'SGD', 'KRW', 'IDR'];
+    }
+
+    function isValidProject(data) {
+      return hasRequiredFields(data, [
+          'id', 'ownerId', 'projectName', 'importerName',
+          'status', 'lane', 'direction', 'docType', 'checklist', 'createdAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'id', 'ownerId', 'projectCode', 'projectName', 'targetClosingDate', 'closedAt',
+          'direction', 'docType', 'noAju', 'nopen', 'nopenDate', 'blAwb', 'blDate',
+          'containerNo', 'containerSize', 'mode', 'vesselFlight',
+          'importerName', 'counterpartyName', 'country', 'pol', 'pod', 'incoterm',
+          'commodity', 'hsCode', 'packages', 'grossWeightKg', 'cbm',
+          'currency', 'cifValue', 'estimatedDutyIdr', 'billingCode', 'billingPaid',
+          'eta', 'dischargeDate', 'freeTimeDays', 'sppbNpeDate',
+          'lane', 'status', 'pic', 'notes', 'checklist', 'createdAt', 'updatedAt'
+        ])
+        && validStr(data.id, 1, 128)
+        && validStr(data.ownerId, 1, 128)
+        && validStr(data.projectName, 1, 200)
+        && validStr(data.importerName, 1, 200)
+        && data.direction is string && data.direction in ['import', 'export']
+        && data.docType is string && data.docType in ['PIB 2.0', 'BC 2.3', 'BC 1.6', 'PEB 3.0', 'BC 2.5', 'BC 4.0']
+        && data.lane is string && data.lane in ['BELUM', 'HIJAU', 'KUNING', 'MERAH', 'MITA_AEO']
+        && data.status is string && data.status in ['DRAFT', 'DOC_COMPLETE', 'SUBMITTED', 'BILLING', 'INSPECTION', 'RELEASED', 'DONE']
+        && data.checklist is list && data.checklist.size() <= 100
+        && validIsoDate(data.createdAt)
+        && optStr(data, 'projectCode', 40)
+        && optIsoDate(data, 'targetClosingDate')
+        && optIsoDate(data, 'closedAt')
+        && optStr(data, 'noAju', 64)
+        && optStr(data, 'nopen', 40)
+        && optIsoDate(data, 'nopenDate')
+        && optStr(data, 'blAwb', 80)
+        && optIsoDate(data, 'blDate')
+        && optStr(data, 'containerNo', 40)
+        && optStrEnum(data, 'containerSize', ['20GP', '40GP', '40HC', 'LCL', 'AIR'])
+        && optStrEnum(data, 'mode', ['SEA_FCL', 'SEA_LCL', 'AIR'])
+        && optStr(data, 'vesselFlight', 120)
+        && optStr(data, 'counterpartyName', 200)
+        && optStr(data, 'country', 80)
+        && optStr(data, 'pol', 120)
+        && optStr(data, 'pod', 120)
+        && optStrEnum(data, 'incoterm', ['FOB', 'CIF', 'CFR', 'EXW', 'DAP', 'DDP'])
+        && optStr(data, 'commodity', 300)
+        && optStr(data, 'hsCode', 30)
+        && optInt(data, 'packages', 0, 100000000)
+        && optNum(data, 'grossWeightKg', 0, 1000000000)
+        && optNum(data, 'cbm', 0, 10000000)
+        && (!('currency' in data) || isValidCurrency(data.currency))
+        && optNum(data, 'cifValue', 0, 1000000000000)
+        && optNum(data, 'estimatedDutyIdr', 0, 100000000000000)
+        && optStr(data, 'billingCode', 40)
+        && optBool(data, 'billingPaid')
+        && optIsoDate(data, 'eta')
+        && optIsoDate(data, 'dischargeDate')
+        && optInt(data, 'freeTimeDays', 0, 3650)
+        && optIsoDate(data, 'sppbNpeDate')
+        && optStr(data, 'pic', 100)
+        && optStr(data, 'notes', 2000)
+        && optIsoDate(data, 'updatedAt');
+    }
+
+    function isValidPartner(data) {
+      return hasRequiredFields(data, ['id', 'ownerId', 'type', 'name'])
+        && hasOnlyAllowedFields(data, [
+          'id', 'ownerId', 'type', 'name', 'pic', 'phone', 'email',
+          'country', 'city', 'npwp', 'nib', 'apiType', 'statusTag', 'address', 'notes'
+        ])
+        && validStr(data.id, 1, 128)
+        && validStr(data.ownerId, 1, 128)
+        && data.type is string && data.type in ['IMPORTIR', 'SUPPLIER', 'FORWARDER', 'PPJK_AGENT']
+        && validStr(data.name, 1, 200)
+        && optStr(data, 'pic', 120)
+        && optStr(data, 'phone', 60)
+        && optStr(data, 'email', 160)
+        && optStr(data, 'country', 80)
+        && optStr(data, 'city', 80)
+        && optStr(data, 'npwp', 40)
+        && optStr(data, 'nib', 40)
+        && optStrEnum(data, 'apiType', ['API-U', 'API-P', 'N/A'])
+        && optStrEnum(data, 'statusTag', ['MITA', 'AEO', 'PRIORITAS', 'REGULER'])
+        && optStr(data, 'address', 400)
+        && optStr(data, 'notes', 1000);
+    }
+
+    function isValidHsCode(data) {
+      return hasRequiredFields(data, ['id', 'ownerId', 'code', 'description', 'bmMfn', 'bmFta'])
+        && hasOnlyAllowedFields(data, [
+          'id', 'ownerId', 'code', 'description', 'category',
+          'bmMfn', 'bmFta', 'ftaScheme', 'bmt', 'ppn', 'pph22Api', 'pph22NonApi',
+          'isLartas', 'lartasAgencies', 'requiredDocs', 'notes', 'isCustom'
+        ])
+        && validStr(data.id, 1, 128)
+        && validStr(data.ownerId, 1, 128)
+        && validStr(data.code, 1, 30)
+        && validStr(data.description, 1, 300)
+        && data.bmMfn is number && data.bmMfn >= 0 && data.bmMfn <= 1000
+        && data.bmFta is number && data.bmFta >= 0 && data.bmFta <= 1000
+        && optStr(data, 'category', 80)
+        && optStr(data, 'ftaScheme', 80)
+        && optNum(data, 'bmt', 0, 1000)
+        && optNum(data, 'ppn', 0, 100)
+        && optNum(data, 'pph22Api', 0, 100)
+        && optNum(data, 'pph22NonApi', 0, 100)
+        && optBool(data, 'isLartas')
+        && optList(data, 'lartasAgencies', 30)
+        && optList(data, 'requiredDocs', 30)
+        && optStr(data, 'notes', 1000)
+        && optBool(data, 'isCustom');
+    }
+
+    function isValidCalculation(data) {
+      return hasRequiredFields(data, [
+          'id', 'ownerId', 'title', 'currency', 'totalBillingIdr', 'totalLandedCostIdr', 'createdAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'id', 'ownerId', 'title', 'createdAt', 'currency', 'ndpbm',
+          'cifForeign', 'totalBillingIdr', 'totalLandedCostIdr', 'ftaApplied', 'savingsIdr'
+        ])
+        && validStr(data.id, 1, 128)
+        && validStr(data.ownerId, 1, 128)
+        && validStr(data.title, 1, 200)
+        && validIsoDate(data.createdAt)
+        && isValidCurrency(data.currency)
+        && optNum(data, 'ndpbm', 0, 10000000)
+        && optNum(data, 'cifForeign', 0, 1000000000000)
+        && data.totalBillingIdr is number && data.totalBillingIdr >= 0 && data.totalBillingIdr <= 100000000000000
+        && data.totalLandedCostIdr is number && data.totalLandedCostIdr >= 0 && data.totalLandedCostIdr <= 100000000000000
+        && optBool(data, 'ftaApplied')
+        && optNum(data, 'savingsIdr', -100000000000000, 100000000000000);
+    }
+
+    function isValidCompanyMap(m) {
+      return m is map
+        && hasOnlyAllowedFields(m, [
+          'name', 'tagline', 'ppjkLicense', 'npwp', 'address', 'phone', 'email', 'bankInfo', 'defaultPic'
+        ])
+        && optStr(m, 'name', 200)
+        && optStr(m, 'tagline', 200)
+        && optStr(m, 'ppjkLicense', 80)
+        && optStr(m, 'npwp', 40)
+        && optStr(m, 'address', 400)
+        && optStr(m, 'phone', 80)
+        && optStr(m, 'email', 160)
+        && optStr(m, 'bankInfo', 240)
+        && optStr(m, 'defaultPic', 100);
+    }
+
+    function isValidQuotationMap(m) {
+      return m is map
+        && hasOnlyAllowedFields(m, [
+          'quoteNo', 'date', 'validDays', 'clientName', 'clientPic',
+          'referenceNo', 'route', 'containerInfo', 'items', 'applyPpnJasa', 'notes'
+        ])
+        && optStr(m, 'quoteNo', 80)
+        && optIsoDate(m, 'date')
+        && optInt(m, 'validDays', 1, 365)
+        && optStr(m, 'clientName', 200)
+        && optStr(m, 'clientPic', 120)
+        && optStr(m, 'referenceNo', 120)
+        && optStr(m, 'route', 200)
+        && optStr(m, 'containerInfo', 200)
+        && optList(m, 'items', 100)
+        && optBool(m, 'applyPpnJasa')
+        && optStr(m, 'notes', 2000);
+    }
+
+    function isValidNdpbmMap(m) {
+      return m is map
+        && hasOnlyAllowedFields(m, ['USD', 'EUR', 'CNY', 'JPY', 'SGD', 'KRW', 'IDR'])
+        && optNum(m, 'USD', 0, 10000000)
+        && optNum(m, 'EUR', 0, 10000000)
+        && optNum(m, 'CNY', 0, 10000000)
+        && optNum(m, 'JPY', 0, 10000000)
+        && optNum(m, 'SGD', 0, 10000000)
+        && optNum(m, 'KRW', 0, 10000000)
+        && optNum(m, 'IDR', 0, 10000000);
+    }
+
+    function isValidWorkspaceSetting(data) {
+      return hasRequiredFields(data, ['ownerId'])
+        && hasOnlyAllowedFields(data, ['ownerId', 'ndpbmRates', 'company', 'quotation'])
+        && validStr(data.ownerId, 1, 128)
+        && (!('ndpbmRates' in data) || isValidNdpbmMap(data.ndpbmRates))
+        && (!('company' in data) || isValidCompanyMap(data.company))
+        && (!('quotation' in data) || isValidQuotationMap(data.quotation));
+    }
+
+    match /projects/{projectId} {
+      allow get, list: if isDocOwner();
+      allow create: if isAuthenticated()
+        && isValidProject(request.resource.data)
+        && request.resource.data.get('ownerId', '') == request.auth.uid
+        && request.resource.data.get('id', '') == projectId;
+      allow update: if isDocOwner()
+        && areImmutableFieldsUnchanged(['ownerId', 'id', 'createdAt'])
+        && isValidProject(request.resource.data);
+      allow delete: if isDocOwner();
+    }
+
+    match /partners/{partnerId} {
+      allow get, list: if isDocOwner();
+      allow create: if isAuthenticated()
+        && isValidPartner(request.resource.data)
+        && request.resource.data.get('ownerId', '') == request.auth.uid
+        && request.resource.data.get('id', '') == partnerId;
+      allow update: if isDocOwner()
+        && areImmutableFieldsUnchanged(['ownerId', 'id'])
+        && isValidPartner(request.resource.data);
+      allow delete: if isDocOwner();
+    }
+
+    match /hsCodes/{hsId} {
+      allow get, list: if isDocOwner();
+      allow create: if isAuthenticated()
+        && isValidHsCode(request.resource.data)
+        && request.resource.data.get('ownerId', '') == request.auth.uid
+        && request.resource.data.get('id', '') == hsId;
+      allow update: if isDocOwner()
+        && areImmutableFieldsUnchanged(['ownerId', 'id'])
+        && isValidHsCode(request.resource.data);
+      allow delete: if isDocOwner();
+    }
+
+    match /calculations/{calcId} {
+      allow get, list: if isDocOwner();
+      allow create: if isAuthenticated()
+        && isValidCalculation(request.resource.data)
+        && request.resource.data.get('ownerId', '') == request.auth.uid
+        && request.resource.data.get('id', '') == calcId;
+      allow update: if isDocOwner()
+        && areImmutableFieldsUnchanged(['ownerId', 'id', 'createdAt'])
+        && isValidCalculation(request.resource.data);
+      allow delete: if isDocOwner();
+    }
+
+    match /workspaceSettings/{settingId} {
+      allow get: if isOwner(settingId);
+      allow list: if false;
+      allow create: if isOwner(settingId)
+        && isValidWorkspaceSetting(request.resource.data)
+        && request.resource.data.get('ownerId', '') == settingId;
+      allow update: if isOwner(settingId)
+        && resource != null
+        && resource.data.get('ownerId', '') == settingId
+        && areImmutableFieldsUnchanged(['ownerId'])
+        && isValidWorkspaceSetting(request.resource.data);
+      allow delete: if isOwner(settingId);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

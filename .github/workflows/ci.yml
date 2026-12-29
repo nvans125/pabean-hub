@@ -9,21 +9,29 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        php-version: ['8.2', '8.3']
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          php-version: ${{ matrix.php-version }}
-          extensions: pdo, pdo_sqlite, json, mbstring
+          node-version: '22'
 
-      - name: PHP syntax lint
-        run: find public src templates tests router.php -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
 
-      - name: Run unit & SQLite integration tests
-        run: php tests/run.php
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Check server syntax
+        run: node --check server.js

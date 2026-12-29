@@ -1,0 +1,142 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project / Shipment",
+      "description": "Export-import project tracked through PIB/PEB processing and closing, including inline document checklist items.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "description": "Firebase Auth UID of the owning user", "maxLength": 128 },
+        "projectCode": { "type": "string", "maxLength": 40 },
+        "projectName": { "type": "string", "maxLength": 200 },
+        "targetClosingDate": { "type": "string", "maxLength": 20 },
+        "closedAt": { "type": "string", "maxLength": 20 },
+        "direction": { "type": "string", "pattern": "^(import|export)$" },
+        "docType": { "type": "string", "maxLength": 20 },
+        "noAju": { "type": "string", "maxLength": 64 },
+        "nopen": { "type": "string", "maxLength": 40 },
+        "nopenDate": { "type": "string", "maxLength": 20 },
+        "blAwb": { "type": "string", "maxLength": 80 },
+        "blDate": { "type": "string", "maxLength": 20 },
+        "containerNo": { "type": "string", "maxLength": 40 },
+        "containerSize": { "type": "string", "maxLength": 16 },
+        "mode": { "type": "string", "pattern": "^(SEA_FCL|SEA_LCL|AIR)$" },
+        "vesselFlight": { "type": "string", "maxLength": 120 },
+        "importerName": { "type": "string", "maxLength": 200 },
+        "counterpartyName": { "type": "string", "maxLength": 200 },
+        "country": { "type": "string", "maxLength": 80 },
+        "pol": { "type": "string", "maxLength": 120 },
+        "pod": { "type": "string", "maxLength": 120 },
+        "incoterm": { "type": "string", "maxLength": 10 },
+        "commodity": { "type": "string", "maxLength": 300 },
+        "hsCode": { "type": "string", "maxLength": 30 },
+        "packages": { "type": "integer" },
+        "grossWeightKg": { "type": "number" },
+        "cbm": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 8 },
+        "cifValue": { "type": "number" },
+        "estimatedDutyIdr": { "type": "number" },
+        "billingCode": { "type": "string", "maxLength": 40 },
+        "billingPaid": { "type": "boolean" },
+        "eta": { "type": "string", "maxLength": 20 },
+        "dischargeDate": { "type": "string", "maxLength": 20 },
+        "freeTimeDays": { "type": "integer" },
+        "sppbNpeDate": { "type": "string", "maxLength": 20 },
+        "lane": { "type": "string", "pattern": "^(BELUM|HIJAU|KUNING|MERAH|MITA_AEO)$" },
+        "status": { "type": "string", "pattern": "^(DRAFT|DOC_COMPLETE|SUBMITTED|BILLING|INSPECTION|RELEASED|DONE)$" },
+        "pic": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "checklist": { "type": "array", "description": "PIB/PEB required and optional document checklist entries (max 100)" },
+        "createdAt": { "type": "string", "maxLength": 30 },
+        "updatedAt": { "type": "string", "maxLength": 30 }
+      },
+      "required": ["id", "ownerId", "projectName", "importerName", "status", "lane", "direction", "docType", "checklist", "createdAt"]
+    },
+    "Partner": {
+      "title": "Business Partner",
+      "description": "Importer, supplier, forwarder, or PPJK agent contact and legality record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "pattern": "^(IMPORTIR|SUPPLIER|FORWARDER|PPJK_AGENT)$" },
+        "name": { "type": "string", "maxLength": 200 },
+        "pic": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 60 },
+        "email": { "type": "string", "maxLength": 160 },
+        "country": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "npwp": { "type": "string", "maxLength": 40 },
+        "nib": { "type": "string", "maxLength": 40 },
+        "apiType": { "type": "string", "maxLength": 16 },
+        "statusTag": { "type": "string", "maxLength": 20 },
+        "address": { "type": "string", "maxLength": 400 },
+        "notes": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["id", "ownerId", "type", "name"]
+    },
+    "HsCode": {
+      "title": "HS Code Reference",
+      "description": "Company custom BTKI HS Code reference entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "code": { "type": "string", "maxLength": 30 },
+        "description": { "type": "string", "maxLength": 300 },
+        "category": { "type": "string", "maxLength": 80 },
+        "bmMfn": { "type": "number" },
+        "bmFta": { "type": "number" },
+        "ftaScheme": { "type": "string", "maxLength": 80 },
+        "bmt": { "type": "number" },
+        "ppn": { "type": "number" },
+        "pph22Api": { "type": "number" },
+        "pph22NonApi": { "type": "number" },
+        "isLartas": { "type": "boolean" },
+        "lartasAgencies": { "type": "array" },
+        "requiredDocs": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "isCustom": { "type": "boolean" }
+      },
+      "required": ["id", "ownerId", "code", "description", "bmMfn", "bmFta"]
+    },
+    "Calculation": {
+      "title": "Saved Duty Calculation",
+      "description": "Saved Bea Masuk, PDRI, and landed cost estimate snapshot.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "maxLength": 30 },
+        "currency": { "type": "string", "maxLength": 8 },
+        "ndpbm": { "type": "number" },
+        "cifForeign": { "type": "number" },
+        "totalBillingIdr": { "type": "number" },
+        "totalLandedCostIdr": { "type": "number" },
+        "ftaApplied": { "type": "boolean" },
+        "savingsIdr": { "type": "number" }
+      },
+      "required": ["id", "ownerId", "title", "currency", "totalBillingIdr", "totalLandedCostIdr", "createdAt"]
+    },
+    "WorkspaceSetting": {
+      "title": "Workspace Settings",
+      "description": "Per-user NDPBM default rates, company letterhead profile, and quotation draft.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "ndpbmRates": { "type": "object" },
+        "company": { "type": "object" },
+        "quotation": { "type": "object" }
+      },
+      "required": ["ownerId"]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": { "schema": "Project", "description": "User-owned EXIM projects & PIB checklists" },
+    "/partners/{partnerId}": { "schema": "Partner", "description": "User-owned business partners directory" },
+    "/hsCodes/{hsId}": { "schema": "HsCode", "description": "User-owned custom HS code entries" },
+    "/calculations/{calcId}": { "schema": "Calculation", "description": "User-owned saved duty calculation snapshots" },
+    "/workspaceSettings/{settingId}": { "schema": "WorkspaceSetting", "description": "User-owned settings document keyed by UID" }
+  }
+}

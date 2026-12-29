@@ -1,19 +1,21 @@
-# Database lokal SQLite (berisi data operasional pengguna)
-database/*.sqlite
-database/*.sqlite-wal
-database/*.sqlite-shm
-database/*.db
+# Dependencies & build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
 
-# Composer & lingkungan lokal
-vendor/
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+
+# Env & local databases
 .env
 .env.*
+database/*.sqlite*
+database/*.db
 
-# Editor & OS
+# Editor
 .vscode/*
 !.vscode/extensions.json
 .idea/
-.DS_Store
-Thumbs.db
-*.log
-*.sw?
