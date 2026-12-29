@@ -1,5 +1,5 @@
 import type { Shipment } from '../types/exim';
-import { detectCompanyCode, hasCheckedInvoiceInterchange, isBc25Active } from './companyRules';
+import { detectCompanyCode, hasCheckedInvoiceInterchange, isBc25Active, isShipmentComplete } from './companyRules';
 import { daysDiffFromToday, formatDateId, getChecklistProgress } from './format';
 
 export type ReminderSeverity = 'danger' | 'warning' | 'info';
@@ -43,7 +43,8 @@ export function buildReminders(shipments: Shipment[], etaDaysWindow = 7): Remind
   const etaAlerts: EtaReminder[] = [];
 
   for (const s of shipments) {
-    const isClosed = s.status === 'DONE';
+    const isBc25Doc = s.docType === 'BC 2.5';
+    const isClosed = isShipmentComplete(s);
     const prog = getChecklistProgress(s);
     const missingLabels = s.checklist
       .filter((c) => c.required && !c.checked)
@@ -64,8 +65,8 @@ export function buildReminders(shipments: Shipment[], etaDaysWindow = 7): Remind
       });
     }
 
-    // 2. Belum closing / kurang dokumen saat closing
-    if (isClosed && missingCount > 0) {
+    // 2. Belum closing / kurang dokumen saat closing (BC 2.5 cukup sampai SPPB)
+    if (isClosed && !isBc25Doc && missingCount > 0) {
       closingAlerts.push({
         shipment: s,
         severity: 'danger',
@@ -96,7 +97,7 @@ export function buildReminders(shipments: Shipment[], etaDaysWindow = 7): Remind
           severity: 'danger',
           kind: 'OVERDUE_CLOSING',
           daysLeft: targetDays,
-          message: `Melewati target closing ${Math.abs(targetDays)} hari lalu (${formatDateId(s.targetClosingDate)}).${
+          message: `Melewati ${isBc25Doc ? 'target SPPB' : 'target closing'} ${Math.abs(targetDays)} hari lalu (${formatDateId(s.targetClosingDate)}).${
             missingCount > 0 ? ` Kurang ${missingCount} dok.` : ''
           }${missingInterchange ? ' • INVOICE INTERCHANGE wajib belum ada.' : ''}`,
         });
@@ -106,9 +107,11 @@ export function buildReminders(shipments: Shipment[], etaDaysWindow = 7): Remind
           severity: 'warning',
           kind: 'DUE_SOON_CLOSING',
           daysLeft: targetDays,
-          message: `${targetDays === 0 ? 'Target closing HARI INI' : `Target closing H-${targetDays}`} (${formatDateId(
-            s.targetClosingDate
-          )}).${missingCount > 0 ? ` Kurang ${missingCount} dok.` : ''}${
+          message: `${
+            targetDays === 0
+              ? isBc25Doc ? 'Target SPPB HARI INI' : 'Target closing HARI INI'
+              : `${isBc25Doc ? 'Target SPPB' : 'Target closing'} H-${targetDays}`
+          } (${formatDateId(s.targetClosingDate)}).${missingCount > 0 ? ` Kurang ${missingCount} dok.` : ''}${
             missingInterchange ? ' • INVOICE INTERCHANGE wajib belum ada.' : ''
           }`,
         });

@@ -199,6 +199,21 @@ export function isBc25Active(shipment: Shipment): boolean {
   return Boolean(ls?.required);
 }
 
+export function isBc25SppbComplete(
+  shipment: Pick<Shipment, 'docType' | 'status' | 'lane'>
+): boolean {
+  return (
+    shipment.docType === 'BC 2.5' &&
+    (shipment.status === 'RELEASED' || shipment.status === 'DONE' || shipment.lane === 'HIJAU')
+  );
+}
+
+export function isShipmentComplete(
+  shipment: Pick<Shipment, 'docType' | 'status' | 'lane'>
+): boolean {
+  return shipment.status === 'DONE' || isBc25SppbComplete(shipment);
+}
+
 export function getWorkflowSteps(
   companyCode: CompanyCode | null,
   docType?: DocType
@@ -209,8 +224,7 @@ export function getWorkflowSteps(
       { status: 'SUBMITTED', label: '2. Sending PIB' },
       { status: 'BILLING', label: '3. Bayar Billing' },
       { status: 'INSPECTION', label: '4. Penjaluran' },
-      { status: 'RELEASED', label: '5. Keluar TPB' },
-      { status: 'DONE', label: '6. Closing' },
+      { status: 'RELEASED', label: '5. SPPB / Selesai' },
     ];
   }
   if (companyCode === 'AA') {
@@ -238,7 +252,10 @@ export function getStageShortLabel(shipment: Pick<Shipment, 'importerName' | 'do
   const steps = getWorkflowSteps(co, shipment.docType);
   const found = steps.find((st) => st.status === shipment.status);
   if (found) return found.label;
-  if (shipment.docType === 'BC 2.5' && shipment.status === 'DOC_COMPLETE') return '1. Dok. BC 2.5';
+  if (shipment.docType === 'BC 2.5') {
+    if (shipment.status === 'DONE') return '5. SPPB / Selesai';
+    if (shipment.status === 'DOC_COMPLETE') return '1. Dok. BC 2.5';
+  }
   if (shipment.status === 'INSPECTION') return shipment.docType === 'BC 2.5' ? '4. Penjaluran' : co === 'AA' ? '4. Lanjut BC 2.5' : '4. Pemeriksaan';
   return shipment.status;
 }

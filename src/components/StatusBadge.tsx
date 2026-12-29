@@ -22,7 +22,10 @@ export function LaneBadge({ lane, docType }: { lane: CustomsLane; docType?: DocT
   );
 }
 
-export function StatusBadge({ status }: { status: ShipmentStatus }) {
+export function StatusBadge({ status, docType }: { status: ShipmentStatus; docType?: DocType }) {
+  if (docType === 'BC 2.5' && (status === 'RELEASED' || status === 'DONE')) {
+    return <span className="badge badge-green">SPPB (Selesai)</span>;
+  }
   const tone =
     status === 'DONE'
       ? 'badge-green'

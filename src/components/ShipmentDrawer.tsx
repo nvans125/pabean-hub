@@ -118,21 +118,34 @@ export function ShipmentDrawer({
               <span className="text-xs text-muted">Klik tahap untuk memperbarui</span>
             </div>
             <div className="stepper">
-              {SHIPMENT_STATUS_ORDER.map((st, idx) => {
-                const completed = idx < currentIdx;
-                const current = idx === currentIdx;
+              {(shipment.docType === 'BC 2.5'
+                ? SHIPMENT_STATUS_ORDER.filter((st) => st !== 'DONE')
+                : SHIPMENT_STATUS_ORDER
+              ).map((st, idx) => {
+                const label =
+                  shipment.docType === 'BC 2.5' && st === 'RELEASED'
+                    ? 'SPPB / Selesai'
+                    : SHIPMENT_STATUS_LABEL[st];
+                const completed =
+                  shipment.docType === 'BC 2.5' && shipment.status === 'DONE'
+                    ? true
+                    : idx < currentIdx;
+                const current =
+                  shipment.docType === 'BC 2.5' && shipment.status === 'DONE'
+                    ? st === 'RELEASED'
+                    : idx === currentIdx;
                 return (
                   <button
                     key={st}
                     type="button"
                     className={`step-node ${completed ? 'completed' : ''} ${current ? 'current' : ''}`}
                     onClick={() => onUpdateStatus(shipment, st)}
-                    title={`Ubah ke: ${SHIPMENT_STATUS_LABEL[st]}`}
+                    title={`Ubah ke: ${label}`}
                   >
                     <span className="step-circle">
                       {completed ? <Check size={12} strokeWidth={3} /> : idx + 1}
                     </span>
-                    <span className="step-label">{SHIPMENT_STATUS_LABEL[st]}</span>
+                    <span className="step-label">{label}</span>
                   </button>
                 );
               })}

@@ -85,7 +85,27 @@ describe('companyRules', () => {
     expect(child.estimatedDutyIdr).toBe(0);
     expect(findBc25Child(parent, [parent, child])?.id).toBe(child.id);
     expect(findBc23Parent(child, [parent, child])?.id).toBe(parent.id);
-    expect(getWorkflowSteps('AA', 'BC 2.5').map((s) => s.label)).toContain('4. Penjaluran');
+    expect(getWorkflowSteps('AA', 'BC 2.5').map((s) => s.label)).toEqual([
+      '1. Dok. BC 2.5',
+      '2. Sending PIB',
+      '3. Bayar Billing',
+      '4. Penjaluran',
+      '5. SPPB / Selesai',
+    ]);
+    expect(getWorkflowSteps('AA', 'BC 2.5').some((s) => s.status === 'DONE')).toBe(false);
+
+    const sppbReminders = buildReminders([
+      {
+        ...child,
+        billingCode: '820261229000123',
+        billingPaid: true,
+        lane: 'HIJAU',
+        status: 'RELEASED',
+        targetClosingDate: addDaysIso(getTodayIso(), -2),
+      },
+    ]);
+    expect(sppbReminders.closingAlerts.length).toBe(0);
+    expect(sppbReminders.docIncomplete.length).toBe(0);
   });
 
   it('creates exact checklists for AMA Opsi 1 (SKI) and Opsi 2 (Karantina)', () => {

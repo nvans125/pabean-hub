@@ -231,7 +231,7 @@ export function ShipmentsView({
                       <td style={{ whiteSpace: 'nowrap' }}>
                         <div className="stack-sm" style={{ gap: 4, alignItems: 'flex-start' }}>
                           <LaneBadge lane={s.lane} docType={s.docType} />
-                          <StatusBadge status={s.status} />
+                          <StatusBadge status={s.status} docType={s.docType} />
                         </div>
                       </td>
                       <td className="num" style={{ whiteSpace: 'nowrap' }}>

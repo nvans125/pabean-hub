@@ -328,7 +328,8 @@ export default function App() {
         }}
         onOpenProjects={() => setActiveTab('projects')}
         onUpdateStatus={async (s, status) => {
-          if (status === 'DONE') {
+          const nextStatus = s.docType === 'BC 2.5' && status === 'DONE' ? 'RELEASED' : status;
+          if (nextStatus === 'DONE') {
             const check = canCloseShipment(s);
             if (!check.allowed) {
               notify(check.reason || 'INVOICE INTERCHANGE belum ada. Tidak bisa Closing.');
@@ -337,8 +338,8 @@ export default function App() {
           }
           const res = await store.upsertShipment({
             ...s,
-            status,
-            closedAt: status === 'DONE' ? s.closedAt || getTodayIso() : '',
+            status: nextStatus,
+            closedAt: nextStatus === 'DONE' ? s.closedAt || getTodayIso() : '',
           });
           if (res.id) notify('Status project diperbarui.');
         }}

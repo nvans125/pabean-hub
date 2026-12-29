@@ -33,6 +33,8 @@ import {
   hasCheckedInvoiceInterchange,
   isAutoFilledDoc,
   isBc25Active,
+  isBc25SppbComplete,
+  isShipmentComplete,
   optionsForCompany,
 } from '../lib/companyRules';
 import {
@@ -145,7 +147,7 @@ export function ProjectsView({
     const missing: Shipment[] = [];
     const closed: Shipment[] = [];
     byCompany.forEach((s) => {
-      if (s.status === 'DONE') {
+      if (isShipmentComplete(s)) {
         closed.push(s);
       } else {
         active.push(s);
@@ -338,7 +340,7 @@ export function ProjectsView({
     const existing = findBc25Child(parent, shipments);
     if (existing) {
       setSelectedId(existing.id);
-      setTab(existing.status === 'DONE' ? 'closed' : 'active');
+      setTab(isShipmentComplete(existing) ? 'closed' : 'active');
       onNotify(`Membuka Form BC 2.5 (${existing.projectCode}).`);
       return;
     }
@@ -369,7 +371,12 @@ export function ProjectsView({
       sppbNpeDate: nextLane === 'HIJAU' ? s.sppbNpeDate || getTodayIso() : s.sppbNpeDate,
     });
     if (res.id) {
-      onNotify(`Penjaluran BC 2.5 ditetapkan: ${label}.`);
+      if (nextLane === 'HIJAU') {
+        setTab('closed');
+        onNotify('Penjaluran BC 2.5 selesai: SPPB (tidak perlu Closing).');
+      } else {
+        onNotify(`Penjaluran BC 2.5 ditetapkan: ${label}.`);
+      }
     }
   };
 
@@ -456,7 +463,7 @@ export function ProjectsView({
             [
               ['active', `Aktif (${activeList.length})`],
               ['missing', `Kurang Dok (${missingList.length})`],
-              ['closed', `Closing (${closedList.length})`],
+              ['closed', `Closing / SPPB (${closedList.length})`],
               ['all', `Semua (${byCompany.length})`],
             ] as [ProjectTab, string][]
           ).map(([k, lbl]) => (
@@ -499,7 +506,8 @@ export function ProjectsView({
               {filtered.map((p) => {
                 const prog = getChecklistProgress(p);
                 const isSel = selected?.id === p.id;
-                const isClosed = p.status === 'DONE';
+                const isBc25Done = isBc25SppbComplete(p);
+                const isClosed = isShipmentComplete(p);
                 const etaDays = p.eta ? daysDiffFromToday(p.eta) : null;
                 const optLbl = getProjectOptionLabel(p);
                 return (
@@ -513,7 +521,9 @@ export function ProjectsView({
                       <span className="mono text-xs text-muted">
                         {p.projectCode} • {getDisplayDocType(p)}
                       </span>
-                      {isClosed && prog.missingRequired === 0 ? (
+                      {isBc25Done ? (
+                        <span className="badge badge-green">SPPB</span>
+                      ) : isClosed && prog.missingRequired === 0 ? (
                         <span className="badge badge-green">Closing</span>
                       ) : isClosed && prog.missingRequired > 0 ? (
                         <span className="badge badge-red">Kurang {prog.missingRequired}</span>
@@ -568,7 +578,8 @@ export function ProjectsView({
               const isBc25Doc = selected.docType === 'BC 2.5';
               const steps = getWorkflowSteps(co, selected.docType);
               const activeIdx = steps.findIndex((st) => st.status === selected.status);
-              const isClosed = selected.status === 'DONE';
+              const isBc25Done = isBc25SppbComplete(selected);
+              const isClosed = isShipmentComplete(selected);
               const etaDays = selected.eta ? daysDiffFromToday(selected.eta) : null;
               const optLbl = getProjectOptionLabel(selected);
               const bc25On = co === 'AA' && isBc25Active(selected);
@@ -591,6 +602,7 @@ export function ProjectsView({
                           <span className="badge badge-amber">BC 2.5 Aktif (LS Wajib)</span>
                         )}
                         {isBc25Doc && <span className="badge badge-amber">Keluar Barang TPB</span>}
+                        {isBc25Done && <span className="badge badge-green">Selesai (SPPB)</span>}
                         <LaneBadge lane={selected.lane} docType={selected.docType} />
                       </div>
                       <h2 style={{ fontSize: 18, fontWeight: 700, marginBottom: 2 }}>{selected.projectName}</h2>
@@ -607,7 +619,7 @@ export function ProjectsView({
                           className="btn btn-secondary btn-sm"
                           onClick={() => {
                             setSelectedId(bc23Parent.id);
-                            setTab(bc23Parent.status === 'DONE' ? 'closed' : 'active');
+                            setTab(isShipmentComplete(bc23Parent) ? 'closed' : 'active');
                           }}
                         >
                           ← BC 2.3 Asal
@@ -616,14 +628,16 @@ export function ProjectsView({
                       <button type="button" className="btn btn-secondary btn-sm" onClick={() => onEditShipment(selected)}>
                         Edit Detail
                       </button>
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${isClosed ? 'btn-secondary' : 'btn-teal'}`}
-                        onClick={() => handleToggleClosing(selected)}
-                      >
-                        {isClosed ? <RotateCcw size={14} /> : <CheckCircle2 size={14} />}
-                        {isClosed ? 'Buka Kembali' : 'Closing / Selesai'}
-                      </button>
+                      {!isBc25Doc && (
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${isClosed ? 'btn-secondary' : 'btn-teal'}`}
+                          onClick={() => handleToggleClosing(selected)}
+                        >
+                          {isClosed ? <RotateCcw size={14} /> : <CheckCircle2 size={14} />}
+                          {isClosed ? 'Buka Kembali' : 'Closing / Selesai'}
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -635,7 +649,7 @@ export function ProjectsView({
                       </span>
                     </div>
                   )}
-                  {isClosed && prog.missingRequired > 0 && (
+                  {isClosed && !isBc25Doc && prog.missingRequired > 0 && (
                     <div className="notice notice-red">
                       <span className="text-xs">
                         <strong>Reminder Kurang Dokumen Saat Closing:</strong> Masih ada {prog.missingRequired} dokumen wajib yang belum dicentang.
@@ -656,13 +670,15 @@ export function ProjectsView({
                     </div>
                   )}
 
-                  {/* 6-Step Sequential Flow */}
+                  {/* Sequential Flow */}
                   <div>
                     <div className="row-between" style={{ marginBottom: 6 }}>
                       <span className="text-xs font-semibold text-secondary" style={{ textTransform: 'uppercase' }}>
-                        {isBc25Doc ? 'Alur BC 2.5 (Dokumen → Sending PIB → Billing → Penjaluran → Closing)' : 'Urutan Project (Awal → Closing)'}
+                        {isBc25Doc ? 'Alur BC 2.5 (Dokumen → Sending PIB → Billing → Penjaluran → SPPB)' : 'Urutan Project (Awal → Closing)'}
                       </span>
-                      <span className="text-xs text-muted">Klik tahap untuk memperbarui</span>
+                      <span className="text-xs text-muted">
+                        {isBc25Doc ? 'Cukup sampai SPPB (tidak perlu Closing)' : 'Klik tahap untuk memperbarui'}
+                      </span>
                     </div>
                     <div className="pipeline-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))' }}>
                       {steps.map((st, idx) => {
@@ -1063,7 +1079,9 @@ export function ProjectsView({
                       <div className="text-xs font-semibold">{formatDateId(selected.eta)}</div>
                     </div>
                     <div>
-                      <div className="text-xs text-muted">Target Closing</div>
+                      <div className="text-xs text-muted">
+                        {selected.docType === 'BC 2.5' ? 'Target SPPB' : 'Target Closing'}
+                      </div>
                       <div className="text-xs font-semibold">{formatDateId(selected.targetClosingDate)}</div>
                     </div>
                     <div>

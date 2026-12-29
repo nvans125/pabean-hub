@@ -122,6 +122,7 @@ export function ShipmentFormModal({
         return;
       }
     }
+    const effectiveStatus: ShipmentStatus = isBc25 && status === 'DONE' ? 'RELEASED' : status;
     setSaveError(null);
     setIsSubmitting(true);
     const shipment: Shipment = {
@@ -129,7 +130,7 @@ export function ShipmentFormModal({
       projectCode: projectCode.trim(),
       projectName: projectName.trim() || commodity.trim(),
       targetClosingDate,
-      closedAt: status === 'DONE' ? initial?.closedAt || today : '',
+      closedAt: effectiveStatus === 'DONE' ? initial?.closedAt || today : '',
       direction,
       docType,
       noAju: noAju.trim(),
@@ -162,7 +163,7 @@ export function ShipmentFormModal({
       freeTimeDays: Math.min(3650, Math.max(0, Math.round(Number(freeTimeDays) || 0))),
       sppbNpeDate,
       lane,
-      status,
+      status: effectiveStatus,
       pic: isBc23 ? initial?.pic ?? '' : pic.trim(),
       notes: notes.trim(),
       checklist: nextChecklist,
@@ -253,16 +254,23 @@ export function ShipmentFormModal({
               <select
                 id="shp-status"
                 className="select"
-                value={status}
+                value={isBc25 && status === 'DONE' ? 'RELEASED' : status}
                 onChange={(e) => setStatus(e.target.value as ShipmentStatus)}
               >
-                {SHIPMENT_STATUS_ORDER.map((s) => (
-                  <option key={s} value={s}>{SHIPMENT_STATUS_LABEL[s]}</option>
+                {(isBc25
+                  ? SHIPMENT_STATUS_ORDER.filter((s) => s !== 'DONE')
+                  : SHIPMENT_STATUS_ORDER
+                ).map((s) => (
+                  <option key={s} value={s}>
+                    {isBc25 && s === 'RELEASED' ? 'SPPB / Selesai (Keluar TPB)' : SHIPMENT_STATUS_LABEL[s]}
+                  </option>
                 ))}
               </select>
             </div>
             <div className="field">
-              <label className="field-label" htmlFor="shp-target-closing">Target Closing</label>
+              <label className="field-label" htmlFor="shp-target-closing">
+                {isBc25 ? 'Target SPPB' : 'Target Closing'}
+              </label>
               <input
                 id="shp-target-closing"
                 type="date"
@@ -611,7 +619,7 @@ export function ShipmentFormModal({
           {isBc25 && (
             <div className="notice notice-teal">
               <span className="text-xs">
-                <strong>Alur BC 2.5 (Keluar Barang dari TPB):</strong> Lampirkan dokumen wajib (<strong>INVPL, SC, ECOO, LS</strong>) → <strong>Sending PIB BC 2.5</strong> → muncul <strong>Kode Billing</strong> yang harus dibayarkan → setelah dibayar terbuka <strong>Penjaluran (SPPB / SPJK / SPJM)</strong>.
+                <strong>Alur BC 2.5 (Keluar Barang dari TPB):</strong> Lampirkan dokumen wajib (<strong>INVPL, SC, ECOO, LS</strong>) → <strong>Sending PIB BC 2.5</strong> → muncul <strong>Kode Billing</strong> yang harus dibayarkan → setelah dibayar terbuka <strong>Penjaluran (SPPB / SPJK / SPJM)</strong>. <strong>BC 2.5 cukup sampai SPPB (tidak perlu Closing).</strong>
               </span>
             </div>
           )}
