@@ -1,6 +1,6 @@
 .DS_Store
 Thumbs.db
-vendor/
+/vendor/
 config/config.local.php
 *.log
 .env
